@@ -4,7 +4,7 @@
  * what an adviser publishes or approves appears for the client straight away.
  * This is demo sign-in, not security. A real build would keep confidential data on the server.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as seed from '../data/clients.ts';
 import seedProperties from '../data/properties.json';
 import { fit, money, priceUsd } from './search.ts';
@@ -61,22 +61,27 @@ function useStoreValue() {
   const [s, set] = useState<State>(start);
   const [ready, setReady] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const received = useRef(false); // the last change came from another tab, so it must not be saved back over newer data
   const [resets, setResets] = useState(0); // goes up with each reset, so the open chats clear too
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
-        set(load(raw));
+        // Each tab keeps its own sign-in, so a client and the adviser can be open side by side
+        const mine = sessionStorage.getItem(`${KEY}-user`), saved = load(raw);
+        set(mine === null ? saved : { ...saved, user: mine || null });
       }
     } catch { /* start fresh if the saved copy cannot be read */ }
     setReady(true);
-    const sync = (e: StorageEvent) => { if (e.key === KEY && e.newValue) { const next = load(e.newValue); set((now) => ({ ...next, user: now.user })); } };
+    const sync = (e: StorageEvent) => { if (e.key === KEY && e.newValue) { const next = load(e.newValue); received.current = true; set((now) => ({ ...next, user: now.user })); } };
     addEventListener('storage', sync);
     return () => removeEventListener('storage', sync);
   }, []);
   useEffect(() => {
     if (!ready) return;
+    try { sessionStorage.setItem(`${KEY}-user`, s.user ?? ''); } catch { /* the sign-in is then shared */ }
+    if (received.current) { received.current = false; return; }
     try { localStorage.setItem(KEY, JSON.stringify(s)); setSaveError(false); } catch { setSaveError(true); }
   }, [s, ready]);
 
