@@ -42,6 +42,7 @@ export default function Login() {
             <button type="button" key={d.email} onClick={() => { setEmail(d.email); setPassword(DEMO_PASSWORD); setError(''); }}><b style={{ fontWeight: 500 }}>{d.name}</b><span className="grey small">{d.what}</span></button>
           ))}
         </div>
+        <p className="tiny grey">Design concept for a technical challenge. Not an official Knight Frank website.</p>
       </form>
     </div>
   );
