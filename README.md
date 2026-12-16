@@ -1,0 +1,104 @@
+# Global Investment Portal: prototype
+
+A working prototype for the Knight Frank AI Intern Technical Challenge. All properties, people, clients and figures are fictional sample data.
+
+## Run it
+
+```
+npm install
+npm run dev
+```
+
+Open http://localhost:3100. Choose a demo account on the sign-in page and it fills in the form for you. "Sample data" at the top returns everything to the starting point.
+
+| Check | Command |
+|---|---|
+| Tests for search, the assistant, the help guide, client fit and spreadsheet upload | `npm test` |
+| Types | `npm run typecheck` |
+| Production build | `npm run build` |
+
+## The dashboard
+
+On laptops and larger screens the client dashboard fits one screen. The client's own portfolio and the recommended properties take most of it. Three cards underneath show the latest enquiries and replies, the newest documents (each opens directly) and the main criteria, with an Edit button. Contact, beside the adviser's photo, starts a new question. A client who owns nothing yet sees recommendations across the full width. "What's new" is in the bell at the top of every client page: pointing at it shows the messages, pressing it keeps them open, and pressing a message opens it in full. While anything is unread, the bell says how many new messages there are (phones show only the number). Pointing at a photo, the portfolio ring or a dotted term shows more detail. Keyboard focus does the same, and the pop-ups hold the same facts for touch screens. Every part opens a pop-up with the detail. Clients are not shown how many properties they viewed or saved. Pressing "Sample data" at the top explains the demo and resets it (on phones, use "Reset demo" in the footer). Icons and the adviser's photo are in `components/Icon.tsx`. The photo is a stock portrait, because Layla is made up. The open pop-up is kept in the address, such as `/dashboard?open=documents`, so the assistant can open it and Back closes it. Phones stack the sections.
+
+## My portfolio
+
+`/portfolio` shows everything the client owns: key figures, a breakdown by asset class and region, lease expiries, and each property with an "Ask Layla" button. The dashboard's portfolio heading and photos open it. Old `/dashboard?open=portfolio` addresses still lead there, and `?open=recommended` leads to the recommendations in the portal.
+
+### Investment portal
+
+- **Portal page:** region photos, then a button for each asset class with its count, then search and filters. Income, size and choosing by name sit under More. The four lists show how many properties they hold.
+- **Three views:** cards with the key figures, a list with photos, and a map with the chosen city's properties beside it.
+- **Property page:** price, yield, income, fit and the three actions sit beside the photos, so they show on the first screen of a laptop. Building figures and the client's criteria follow below.
+- **Investment memorandum:** one press downloads a PDF with the property's photos, summary, highlights and key facts. The browser builds it (`lib/memorandum.ts`, `lib/pdf.ts`), so no file leaves the computer. Private sales need Layla's approval first.
+- **Compare:** four tiles say which property comes first on yield, price, leases and fit. The table marks the highest figure in a row and draws bars. It prints for a committee.
+
+Rule used: things people read or compare get a page. Quick looks and short tasks stay as pop-ups.
+
+## Back links
+
+The adviser's side (`/admin`) has five tabs in the top bar, each with its own address and a red count where something is waiting. The inbox starts with what needs doing today, then shows one queue with the chosen message and its drafted reply beside it. Each client has a page with what to know before calling, what they want, what to offer and what they looked at. Matches are sent from a pop-up that opens over the client or the property list.
+
+Every page below the two main tabs starts with "Back to ...", which names and returns to the page the client really came from, including its filters or open pop-up. `components/Back.tsx` keeps the trail in the browser tab. My dashboard and the main tabs start a new trail.
+
+## The help guide
+
+The ? icon at the top opens a short guide to the sections on the current page, for clients and for the adviser. Pressing an entry, or Next, points to that section. It opens by itself once for each person. The words are in `lib/guide.ts`.
+
+## Atlas Agent, the assistant
+
+On a wide dashboard it is a search bar beside the adviser. Pressing the bar shows a ready first reply, counted from the client's own matches and messages, and questions to try. Everywhere else a button at the bottom right opens it. Answers appear in a chat. The bar, the button and the chat all say it is AI, and the chat says it is not a person. There is no other question box.
+
+It answers questions in plain words by setting the portal's real filters, and it can compare, explain and prepare an enquiry. The client always checks and sends the enquiry.
+
+It also does small tasks inside the portal:
+
+| Done at once, with Undo | Shown first, then the client confirms |
+|---|---|
+| Open any page, document list or memorandum | Change saved criteria (shows before, after and the new number of matches) |
+| Save to or remove from the shortlist | Request access to a private sale (the client must press the NDA button) |
+| Change currency | Send an enquiry |
+
+It works only inside this portal. It does not browse the web.
+
+1. **Understand.** Built-in rules turn the question into filters. If an AI key is set, Claude does this step and the rules are the backup.
+2. **Answer.** The portal's own search runs, and code writes the reply from property records. Claude never sees prices and never writes a figure, so it cannot invent one.
+
+The app works without a key. To turn Claude on, do one of these, then restart the app:
+
+- Sign in with `ant auth login` (Anthropic's command-line tool) and put `KF_ASSISTANT_AI=on` in `.env.local`.
+- Copy `.env.example` to `.env.local` and add your `ANTHROPIC_API_KEY`.
+
+Claude receives the client's question, the current filters, and the names and cities of properties that client can see. It does not receive the client's name, criteria or any prices. If the main model declines a question, Anthropic's fallback model is tried. If that fails too, the rules answer.
+
+Limits: the portal cannot filter by occupancy, lease length or number of rooms, and the assistant says so when asked.
+
+## How it is organised
+
+| Folder | What it holds |
+|---|---|
+| `app/` | Pages: sign in, `dashboard`, `portal`, `property`, `compare`, `admin` |
+| `components/` | Shared parts: filter bar, map, property card, admin screens (`components/admin/`, one file for each tab) |
+| `lib/search.ts` | Filters, sorting, currency and client fit, with no screen code |
+| `lib/criteria.ts` | Works out a criteria change before the client confirms it |
+| `lib/brief.ts` | Client briefs, near misses, drafted replies and drafted match notes for the adviser |
+| `lib/assistant.ts` | Understands questions and writes answers from the records |
+| `app/api/understand/` | Optional Claude step, on the server so the key stays private |
+| `lib/describe.ts` | Summaries, highlights and reasons for recommendations |
+| `lib/store.tsx` | Everything people change, and the Deal Scout alerts |
+| `data/` | Sample properties and clients. `scripts/build_data.py` rebuilds the properties |
+
+Filters are kept in the page address, so Back, bookmarks and links from the assistant open the right results. The assistant uses the same `lib/search.ts` functions as the filters.
+
+## What is simulated
+
+- **Sign-in** is a demo, not security. All data is in the browser, including confidential names that the screens hide. A real build would check access on the server.
+- **Changes** are saved in this browser only. Open the client and adviser in the same browser to see both sides.
+- **Agents** follow fixed rules. Only Atlas Agent can use an AI model, and only with a key. The Claude step was checked live with seven questions, including the four in the brief.
+- **NDA acceptance, portfolio and WhatsApp** show the journey only. No messages are sent.
+- **Memorandum uploads** record the file name, not the file.
+- **Exchange rates** are fixed and illustrative, set on 15 December 2026.
+- **Size type** (GLA or NLA) is assumed from the asset class. Real data should state it.
+- **Client logos** are made-up marks.
+
+Photos load from Unsplash and do not show the fictional properties. The logo belongs to Knight Frank. Fonts are free substitutes for Tiempos Headline and Suisse Intl.
