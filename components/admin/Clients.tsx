@@ -6,8 +6,10 @@ import { matchesFor, nearMisses } from '../../lib/brief.ts';
 import { money } from '../../lib/search.ts';
 import { useStore } from '../../lib/store.tsx';
 import type { Property } from '../../lib/types.ts';
+import { detailsFor } from '../../lib/whatsapp.ts';
 import { Badge, Icon } from '../Icon.tsx';
 import { bg, ClientMark, day, shortClass } from '../ui.tsx';
+import { KIND } from './WhatsApp.tsx';
 import { DealRow, MatchDialog, People, tabLink, useUnsent, useWaiting } from './parts.tsx';
 
 /** One client at a time: what to know before calling, what they want, what to offer and what they looked at. */
@@ -20,7 +22,8 @@ export function Clients() {
   const [offer, setOffer] = useState<string>();
   const [said, setSaid] = useState('');
   const k = c.criteria, first = c.contact.split(' ')[0];
-  const { inbox, changes } = waiting(c.id);
+  const { inbox } = waiting(c.id);
+  const told = detailsFor(s.whatsapp, c.id);
   const full = matchesFor(c, s), near = nearMisses(c, s).slice(0, 5);
   const sent = s.picks.filter((x) => x.clientId === c.id);
   const deals = (ids: string[]) => ids.map((id) => s.properties.find((p) => p.id === id)).filter((p): p is Property => !!p);
@@ -30,7 +33,6 @@ export function Clients() {
     return <li key={p.id}><DealRow p={p} c={c}>{pick ? <span className="tag clay">Sent {day(pick.at)}</span> : <button className="btn line slim" onClick={() => setOffer(p.id)}>Offer<span className="hide"> {p.name}</span></button>}</DealRow></li>;
   };
   const seen: [string, Property[], string][] = [['Saved', deals(s.shortlist[c.id] ?? []), 'Nothing saved yet'], ['Opened recently', deals(s.viewed[c.id] ?? []), 'Nothing opened yet'], ['Matches you sent', deals(sent.map((x) => x.propertyId)), 'None sent yet']];
-  const searches = (s.searches[c.id] ?? []).slice(0, 4);
   return (
     <>
       <h1 className="hide">Clients</h1>
@@ -42,10 +44,15 @@ export function Clients() {
             {said && <p className="ok" role="status" style={{ marginTop: 14 }}>{said}</p>}
             <ul className="know">
               {inbox > 0 && <li><Badge name="chat" tone="rose" /><span><b>{inbox === 1 ? 'One request is' : `${inbox} requests are`} waiting for your answer</b></span><Link className="text" href={tabLink('Inbox')}>Open inbox</Link></li>}
-              {changes > 0 && <li><Badge name="sliders" tone="rose" /><span><b>{first} asked for a change on WhatsApp</b><small>{s.suggestions.find((x) => x.clientId === c.id && x.status === 'waiting')!.change}</small></span><Link className="text" href={tabLink('WhatsApp', `&client=${c.id}`)}>Review</Link></li>}
               <li><Badge name="heart" /><span><b>Cares about {c.caresAbout.join(', ').toLowerCase().replace(/, ([^,]+)$/, ' and $1')}</b><small>Team: {c.team.map((t) => `${t.name}, ${t.role.toLowerCase()}`).join('; ')}</small></span></li>
             </ul>
           </section>
+          {told.length > 0 && <section className="slab" data-guide="notes">
+            <header className="told"><h2>Added from WhatsApp</h2><span className="tag clay"><Icon name="eye" size={16} />Staff only</span><Link className="text" href={tabLink('WhatsApp')}>See the messages</Link></header>
+            <ul className="know">{told.map((d) => <li key={d.id}><Badge name={KIND[d.kind]} tone={d.patch && !d.decided ? 'rose' : 'clay'} /><span><b>{d.text}</b><small>{d.kind}, {day(d.at)}{d.decided === 'used' && ' · Used in the criteria'}</small></span>
+              {d.patch && !d.decided ? <span className="row"><button className="btn line slim" onClick={() => s.decideDetail(d.id, 'used')}>Update criteria<span className="hide">: {d.text}</span></button><button className="text" onClick={() => s.decideDetail(d.id, 'note')}>Keep as a note<span className="hide">: {d.text}</span></button></span>
+                : <button className="text" onClick={() => s.decideDetail(d.id, 'removed')}>Remove<span className="hide">: {d.text}</span></button>}</li>)}</ul>
+          </section>}
           <section className="slab" data-guide="wants"><h2>What {first} wants</h2>
             <dl className="wants">
               <div><dt><Icon name="building" size={18} />Property</dt><dd>{k.assetClasses.map(shortClass).join(', ')}</dd></div>
@@ -63,7 +70,6 @@ export function Clients() {
           </section>
           <section className="slab" data-guide="interest"><h2>What {first} looked at</h2>
             <div className="seen">{seen.map(([t, list, none]) => <div key={t}><h3>{t}</h3>{list.length ? <ul>{list.slice(0, 4).map((p) => <li key={p.id}><i style={p.images[0] ? bg(p.images[0], 120) : undefined} aria-hidden="true" /><span>{p.name}<small>{p.city}</small></span></li>)}</ul> : <p className="grey">{none}</p>}</div>)}</div>
-            {searches.length > 0 && <p className="searched"><b>Searched for</b>{searches.map((x, i) => <span key={i} className="tag clay">{x.text}</span>)}</p>}
           </section>
         </div>
       </div>

@@ -8,6 +8,7 @@ import type { Client, Currency, Property } from '../lib/types.ts';
 import { sizeLabel } from '../lib/describe.ts';
 import { AssistantPanel, useAssistant } from './Assistant.tsx';
 import { arrive, startAt } from './Back.tsx';
+import { DeskAgent } from './admin/DeskAgent.tsx';
 import { AdminTabs } from './admin/parts.tsx';
 import { Guide } from './Guide.tsx';
 import { AdviserPhoto, Icon } from './Icon.tsx';
@@ -78,7 +79,7 @@ export function Shell({ side, children }: { side: 'client' | 'staff'; children: 
       <main>{children}</main>
       <footer className="dark"><div className="wrap"><Logo /><p>Design concept for a technical challenge, not a live Knight Frank service. All properties, people and figures are sample data, and photos are illustrative. <button className="resetlink" onClick={reset}>Reset demo</button><br /> Currency conversions use fixed illustrative rates, set on 15 December 2026. Net yield is yearly net income divided by asking price. It is not the same as total return.</p></div></footer>
       {guide && <Guide side={side} focus={guide === 'asked'} onClose={closeGuide} />}
-      {side === 'client' && <AssistantPanel />}
+      {side === 'client' ? <AssistantPanel /> : <DeskAgent />}
     </div>
   );
 }
@@ -127,7 +128,7 @@ export function EnquiryDialog({ property, draft, onClose }: { property?: Propert
       <div className="says"><AdviserPhoto size={56} /><span><b>Layla Haddad</b><br /><span className="grey">{property ? `About ${topic}` : 'Your adviser'}</span></span></div>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); if (message.trim()) { s.enquire({ topic, message: message.trim(), propertyId: property?.id }); setSent(true); } }}>
         <label className="f">Your message<textarea required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="For example: I would like to talk about hotels in Dubai." /></label>
-        <p className="small grey">Please read it before you send it. Your adviser will also see your criteria, shortlist and searches.</p>
+        <p className="small grey">Please read it before you send it. Your adviser will also see your criteria and shortlist.</p>
         <div className="row"><button className="btn">Send enquiry</button><button type="button" className="btn plain" onClick={onClose}>Cancel</button></div>
       </form>
     </Dialog>

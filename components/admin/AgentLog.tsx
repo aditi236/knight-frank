@@ -1,8 +1,9 @@
 'use client';
 import { useStore } from '../../lib/store.tsx';
 import { Badge, type IconName } from '../Icon.tsx';
+import { AGENT_ICON } from './DeskAgent.tsx';
 
-const ICON: Record<string, IconName> = { 'Deal Scout': 'star', 'Adviser Assistant': 'chat', 'WhatsApp agent': 'sliders' };
+const ICON: Record<string, IconName> = AGENT_ICON;
 
 /** Every line is written by the action itself, so this shows only what really happened. */
 export function AgentLog() {

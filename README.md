@@ -85,17 +85,25 @@ Limits: the portal cannot filter by occupancy, lease length or number of rooms, 
 | `lib/assistant.ts` | Understands questions and writes answers from the records |
 | `app/api/understand/` | Optional Claude step, on the server so the key stays private |
 | `lib/describe.ts` | Summaries, highlights and reasons for recommendations |
+| `lib/desk.ts` | Beacon Agent: reads an adviser's request and passes it to the right agent |
+| `lib/whatsapp.ts` | What the WhatsApp agent took from each message, and what reaches a client's record |
 | `lib/store.tsx` | Everything people change, and the Deal Scout alerts |
 | `data/` | Sample properties and clients. `scripts/build_data.py` rebuilds the properties |
 
 Filters are kept in the page address, so Back, bookmarks and links from the assistant open the right results. The assistant uses the same `lib/search.ts` functions as the filters.
+
+## Beacon Agent, the adviser's main agent
+
+On the adviser's side, a button at the bottom right opens Beacon Agent. It reads a request and passes it to Deal Scout (matches), Adviser Assistant (drafts) or the WhatsApp agent (details from messages). The answer shows which agent did each part. It follows fixed rules. Notes open as drafts, and publishing needs a yes, so a client receives nothing until the adviser presses the button.
 
 ## What is simulated
 
 - **Sign-in** is a demo, not security. All data is in the browser, including confidential names that the screens hide. A real build would check access on the server.
 - **Changes** are saved in this browser only. Open the client and adviser in the same browser to see both sides.
 - **Agents** follow fixed rules. Only Atlas Agent can use an AI model, and only with a key. The Claude step was checked live with seven questions, including the four in the brief.
-- **NDA acceptance, portfolio and WhatsApp** show the journey only. No messages are sent.
+- **NDA acceptance and portfolio** show the journey only.
+- **Chats with Atlas** are not shown to the adviser. Agent activity lists only criteria changes and access requests made through it.
+- **The WhatsApp agent** is a simulation with prepared messages. Brokers would talk to it only in WhatsApp. The portal shows what it extracts and adds to each client's record. Clients are never alerted about it. A broker decides if a detail changes a client's criteria, which then shows in the client's portal without an alert.
 - **Memorandum uploads** record the file name, not the file.
 - **Exchange rates** are fixed and illustrative, set on 15 December 2026.
 - **Size type** (GLA or NLA) is assumed from the asset class. Real data should state it.

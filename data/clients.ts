@@ -1,5 +1,5 @@
 /** Fictional clients and starting records for the demo. No real person or company is shown. */
-import type { Client, Doc, Pick, Suggestion, Update } from '../lib/types.ts';
+import type { Client, Doc, Pick, Update, WaMessage } from '../lib/types.ts';
 
 const IND = 'Industrial, Logistics & Data Centres';
 const ADVISER = 'Layla Haddad';
@@ -84,8 +84,27 @@ export const PICKS: Pick[] = [
 export const SHORTLISTS: Record<string, string[]> = { C1: ['KF-S021', 'KF-S052'], C2: ['KF-S026', 'KF-S020'], C3: ['KF-S019'] };
 export const VIEWED: Record<string, string[]> = { C1: ['KF-S021', 'KF-S049', 'KF-S050'], C2: ['KF-S026', 'KF-S014', 'KF-S020'], C3: ['KF-S035', 'KF-S013', 'KF-S019'] };
 
-/** What the simulated WhatsApp agent has picked up from client messages. */
-export const SUGGESTIONS: Suggestion[] = [
-  { id: 's1', clientId: 'C1', quote: 'We would also look at the UK now, and could stretch to $160m for the right hotel.', change: 'Add the UK as a region. Raise the maximum price from $140m to $160m.', patch: { regions: ['Middle East', 'Europe', 'UK'], maxPriceUsd: 160e6 }, at: '2026-12-15', status: 'waiting' },
-  { id: 's2', clientId: 'C3', quote: 'Anything above 6.5% is fine for logistics if we can add value.', change: 'Lower the minimum yield from 7.0% to 6.5%.', patch: { minYieldPct: 6.5 }, at: '2026-12-14', status: 'waiting' },
+/** Messages from the adviser to the simulated WhatsApp agent. The last three arrive when the adviser plays them. */
+export const WHATSAPP: WaMessage[] = [
+  { id: 'w1', clientId: 'C1', at: '2026-12-15', added: true, text: 'Just off the phone with Sara. The family would also look at the UK now, and could stretch to $160m for the right hotel. Yusuf signs off anything above $100m.', details: [
+    { id: 'w1a', kind: 'Criteria', text: 'Would also look at the UK', words: 'would also look at the UK', patch: { regions: ['UK'] } },
+    { id: 'w1b', kind: 'Criteria', text: 'Could go up to $160m for the right hotel', words: 'could stretch to $160m for the right hotel', patch: { maxPriceUsd: 160e6 } },
+    { id: 'w1c', kind: 'Decision', text: 'Yusuf approves anything above $100m', words: 'Yusuf signs off anything above $100m' }] },
+  { id: 'w2', clientId: 'C3', at: '2026-12-14', added: true, text: 'Maya says a 6.5% yield is fine now if there is room to add value. Redwood wants to close before the end of March.', details: [
+    { id: 'w2a', kind: 'Criteria', text: 'Accepts a 6.5% yield if there is room to add value', words: 'a 6.5% yield is fine now', patch: { minYieldPct: 6.5 } },
+    { id: 'w2b', kind: 'Timing', text: 'Wants to complete by the end of March', words: 'close before the end of March' }] },
+  { id: 'w3', clientId: 'C2', at: '2026-12-11', added: true, text: 'Met Daniel today. The next committee is on 14 January, and Priya needs the papers a week before. No short leases.', details: [
+    { id: 'w3a', kind: 'Timing', text: 'Next committee meeting: 14 January', words: 'next committee is on 14 January' },
+    { id: 'w3b', kind: 'Documents', text: 'Priya needs the papers one week before', words: 'Priya needs the papers a week before' },
+    { id: 'w3c', kind: 'Preference', text: 'Does not want short leases', words: 'No short leases' }] },
+  { id: 'w4', at: '2026-12-11', added: true, text: 'Running ten minutes late for the marina viewing.', details: [] },
+  { id: 'w5', clientId: 'C5', at: '2026-12-16', added: false, text: 'Elena called. They sold a retail park, so there is about $90m to spend before June. Mornings are best for calls.', details: [
+    { id: 'w5a', kind: 'Budget', text: 'About $90m to spend, from a retail park sale', words: 'about $90m to spend' },
+    { id: 'w5b', kind: 'Timing', text: 'Wants to buy before June', words: 'before June' },
+    { id: 'w5c', kind: 'Contact', text: 'Call in the morning', words: 'Mornings are best for calls' }] },
+  { id: 'w6', clientId: 'C1', at: '2026-12-16', added: false, text: 'Sara wants to read the hotel operator agreement before any viewing, and is away from 20 to 27 December.', details: [
+    { id: 'w6a', kind: 'Documents', text: 'Wants the hotel operator agreement before a viewing', words: 'read the hotel operator agreement before any viewing' },
+    { id: 'w6b', kind: 'Contact', text: 'Away from 20 to 27 December', words: 'away from 20 to 27 December' }] },
+  { id: 'w7', clientId: 'C4', at: '2026-12-16', added: false, text: 'Omar only wants to hear about large logistics sites until spring.', details: [
+    { id: 'w7a', kind: 'Preference', text: 'Large logistics sites only, until spring', words: 'large logistics sites until spring' }] },
 ];

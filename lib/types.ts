@@ -94,4 +94,7 @@ export interface Access { id: string; clientId: string; propertyId: string; at: 
 export interface Search { text: string; query: string; at: string }
 /** What an agent actually did. Entries are only added by the action itself. */
 export interface LogEntry { id: string; at: string; agent: string; text: string }
-export interface Suggestion { id: string; clientId: string; quote: string; change: string; patch: Partial<Criteria>; at: string; status: 'waiting' | 'confirmed' | 'rejected' }
+/** One detail the WhatsApp agent picked out. `words` is the exact part of the message it came from. */
+export interface WaDetail { id: string; kind: 'Criteria' | 'Budget' | 'Timing' | 'Decision' | 'Preference' | 'Documents' | 'Contact'; text: string; words: string; patch?: Partial<Criteria>; decided?: 'used' | 'note'; removed?: boolean }
+/** An adviser's message to the WhatsApp agent. Staff only: clients never see it. */
+export interface WaMessage { id: string; clientId?: string; text: string; details: WaDetail[]; at: string; added: boolean }

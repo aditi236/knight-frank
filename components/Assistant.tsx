@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { answer, draftFor, EXAMPLES, fromModel, TASKS, understand, type Context, type Intent, type Reply } from '../lib/assistant.ts';
 import type { Criteria, Currency } from '../lib/types.ts';
-import { EMPTY, fromQuery, link, money, priceUsd, search, toQuery, type Filters } from '../lib/search.ts';
+import { EMPTY, fromQuery, link, money, priceUsd, toQuery, type Filters } from '../lib/search.ts';
 import { useMemorandum } from './Memo.tsx';
 import { useStore } from '../lib/store.tsx';
 import { CriteriaDialog } from './CriteriaDialog.tsx';
@@ -79,10 +79,10 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       // The client may have edited the form since, and that newer choice wins
       if (!me || JSON.stringify(me.criteria) !== JSON.stringify(r.from)) return tell('Your criteria have changed since then, so I have left them as they are.', { reply: { text: '', ids: [], next: ['Edit my criteria'] } });
       s.saveCriteria(me.id, r.to);
+      s.note('Atlas Agent', `${me.contact} changed their criteria back.`);
     } else if (r.type === 'saved') s.setSaved(r.ids, r.on);
     else s.setCurrency(r.to);
     tell('Done. I have put it back as it was.');
-    if (me) s.note('Atlas Agent', `Undid the last change for ${me.contact}.`);
   }, [s, router, tell]);
 
   /** The client's answer to a change that needs their say. */
@@ -142,9 +142,6 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     setBusy(false);
     const size = reply.filters ? toQuery(reply.filters).size : 0;
     if (reply.filters && size) s.saveSearch(text, toQuery(reply.filters).toString());
-    const n = reply.filters && size ? search(s.deals, reply.filters).length : undefined;
-    const did = act ? (act.type === 'currency' ? `Changed prices to ${act.to}` : `${act.type === 'save' ? 'Saved' : 'Removed'} ${act.ids.length === 1 ? '1 property' : `${act.ids.length} properties`}`) : reply.confirm ? 'Waiting for them to confirm' : reply.editCriteria ? 'Opened the criteria form' : reply.enquire ? 'Prepared an enquiry for them to check' : reply.download ? 'Downloaded the memorandum' : reply.href?.startsWith('/compare') ? 'Opened a comparison' : n != null ? `Found ${n} ${n === 1 ? 'property' : 'properties'}` : reply.href ? 'Opened the page' : 'Answered in the chat';
-    s.note('Atlas Agent', `${me.contact} asked: “${text}”. ${did}.`);
     if (reply.enquire) setEnquiry(reply.enquire);
     if (reply.editCriteria) setEditing(true);
     if (reply.download) memo.download(reply.download);
@@ -253,7 +250,7 @@ export function AssistantPanel() {
             })}
             {a.busy && <p className="grey" role="status">Reading your question…</p>}
           </div>
-          <footer><Ask label="Ask Atlas a question" /><p className="tiny grey">Figures come from the property records. {{ claude: 'Claude, an AI model, read your question.', rules: 'Built-in rules read your question.', none: 'Claude, an AI model, or built-in rules read your questions.' }[[...a.messages].reverse().find((m) => m.by)?.by ?? 'none']} Your adviser can see your searches.</p></footer>
+          <footer><Ask label="Ask Atlas a question" /><p className="tiny grey">Figures come from the property records. {{ claude: 'Claude, an AI model, read your question.', rules: 'Built-in rules read your question.', none: 'Claude, an AI model, or built-in rules read your questions.' }[[...a.messages].reverse().find((m) => m.by)?.by ?? 'none']}</p></footer>
         </aside>
       )}
       {a.editing && s.client && <CriteriaDialog c={s.client} onClose={a.closeEditing} />}

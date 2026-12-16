@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { draftReply } from '../../lib/brief.ts';
 import { useStore } from '../../lib/store.tsx';
+import { toReview } from '../../lib/whatsapp.ts';
 import { AdviserPhoto, Badge, Icon, type IconName } from '../Icon.tsx';
 import { ClientMark, day } from '../ui.tsx';
 import { DealRow, tabLink, useUnsent, useWaiting } from './parts.tsx';
@@ -27,10 +28,11 @@ export function Inbox() {
   const answered = done.find((e) => e.id === chosen);
   const item = answered ? undefined : queue.find((q) => q.id === chosen) ?? queue[0];
   const left = useUnsent(), unsent = s.clients.reduce((n, c) => n + left(c), 0);
+  const review = s.clients.find((c) => toReview(s.whatsapp, c.id).length);
   const drafts = s.properties.filter((p) => p.status === 'draft').length;
   const tiles: [string, number, string, IconName, string?][] = [
     ['Waiting for you', inbox, inbox ? 'Messages and requests' : 'Nothing to answer', 'chat'],
-    [changes === 1 ? 'Change to confirm' : 'Changes to confirm', changes, 'Asked for on WhatsApp', 'sliders', tabLink('WhatsApp')],
+    ['Criteria to review', changes, 'From your WhatsApp notes', 'sliders', tabLink('Clients', review ? `&client=${review.id}` : '')],
     [unsent === 1 ? 'Match to send' : 'Matches to send', unsent, 'Full matches not sent yet', 'star', tabLink('Clients')],
     [drafts === 1 ? 'Draft to publish' : 'Drafts to publish', drafts, 'Not visible to clients', 'building', tabLink('Properties', '&status=draft')],
   ];

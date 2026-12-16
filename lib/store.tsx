@@ -8,7 +8,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import * as seed from '../data/clients.ts';
 import seedProperties from '../data/properties.json';
 import { fit, money, priceUsd } from './search.ts';
-import type { Access, Client, Criteria, Currency, Doc, Enquiry, LogEntry, Pick, Property, Search, Suggestion, Update } from './types.ts';
+import type { Access, Client, Criteria, Currency, Doc, Enquiry, LogEntry, Pick, Property, Search, Update, WaMessage } from './types.ts';
+import { withPatch } from './whatsapp.ts';
 
 const KEY = 'kf-portal-v1';
 export const today = () => new Date().toLocaleDateString('en-CA');
@@ -26,7 +27,7 @@ interface State {
   picks: Pick[];
   enquiries: Enquiry[];
   access: Access[];
-  suggestions: Suggestion[];
+  whatsapp: WaMessage[];
   searches: Record<string, Search[]>;
   log: LogEntry[];
   guideSeen: string[]; // who has seen the help guide open by itself
@@ -36,12 +37,18 @@ const start = (): State => ({
   user: null, currency: 'USD', properties: seedProperties as Property[],
   criteria: Object.fromEntries(seed.CLIENTS.map((c) => [c.id, c.criteria])),
   shortlist: seed.SHORTLISTS, viewed: seed.VIEWED, updates: seed.UPDATES, docs: seed.DOCS, picks: seed.PICKS,
-  enquiries: [], access: [], suggestions: seed.SUGGESTIONS, searches: {}, log: [], guideSeen: [],
+  enquiries: [], access: [], whatsapp: seed.WHATSAPP, searches: {}, log: [], guideSeen: [],
 });
 
 const entry = (agent: string, text: string): LogEntry => ({ id: uid(), at: new Date().toISOString(), agent, text });
 const nameOf = (id: string) => seed.CLIENTS.find((c) => c.id === id)?.contact ?? 'A client';
 const keep = (log: LogEntry[]) => log.slice(0, 60);
+
+/** Reads a saved copy. Earlier versions recorded what clients asked the assistant, under more than one name, so those lines are dropped. */
+const load = (raw: string): State => {
+  const old: State = { ...start(), ...JSON.parse(raw) };
+  return { ...old, log: old.log.filter((x) => !/ asked: “|^Undid /.test(x.text)) };
+};
 
 /** Hides what identifies a confidential deal until Knight Frank approves access. */
 export function mask(p: Property, approved: boolean): Property {
@@ -58,10 +65,12 @@ function useStoreValue() {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) set({ ...start(), ...JSON.parse(raw) });
+      if (raw) {
+        set(load(raw));
+      }
     } catch { /* start fresh if the saved copy cannot be read */ }
     setReady(true);
-    const sync = (e: StorageEvent) => { if (e.key === KEY && e.newValue) { const next = JSON.parse(e.newValue); set((now) => ({ ...start(), ...next, user: now.user })); } };
+    const sync = (e: StorageEvent) => { if (e.key === KEY && e.newValue) { const next = load(e.newValue); set((now) => ({ ...next, user: now.user })); } };
     addEventListener('storage', sync);
     return () => removeEventListener('storage', sync);
   }, []);
@@ -116,7 +125,7 @@ function useStoreValue() {
       return { docs: old ? n.docs.map((d) => (d === old ? { ...d, status: 'Opened' } : d)) : [{ id: uid(), clientId: n.user, name: `Investment memorandum: ${p.name}`, kind: 'Memorandum', status: 'Opened', at: today(), propertyId: p.id }, ...n.docs] };
     }),
 
-    /** Recent searches help choose recommendations. The adviser can see them too. */
+    /** Recent searches help choose the client's own recommendations. The adviser never sees them, or what was asked in the chat. */
     saveSearch: (text: string, query: string) => patch((n) => {
       if (!n.user || n.user === 'staff' || !query) return {};
       const old = n.searches[n.user] ?? [];
@@ -170,15 +179,23 @@ function useStoreValue() {
         updates: [{ id: uid(), clientId: a.clientId, label: 'Access approved', title: `You can now see ${p.name} in ${p.city}`, body: 'Full details and the memorandum are open to you.', button: 'View property', href: `/property/${p.id}`, propertyId: p.id, section: 'documents', at: today() }, ...n.updates],
       };
     }),
-    decideSuggestion: (id: string, ok: boolean) => patch((n) => {
-      const g = n.suggestions.find((x) => x.id === id)!;
+    /* WhatsApp agent. Staff only, so none of these may add a client update. */
+    addFromWhatsApp: (id: string) => patch((n) => {
+      const m = n.whatsapp.find((x) => x.id === id);
+      if (!m || m.added) return {};
+      const k = m.details.length;
       return {
-        suggestions: n.suggestions.map((x) => (x.id === id ? { ...x, status: ok ? 'confirmed' as const : 'rejected' as const } : x)),
-        log: keep([entry('WhatsApp agent', `Suggested a change for ${nameOf(g.clientId)}: ${g.change} Layla ${ok ? 'confirmed' : 'declined'} it.`), ...n.log]),
-        ...(ok && {
-          criteria: { ...n.criteria, [g.clientId]: { ...n.criteria[g.clientId], ...g.patch } },
-          updates: [{ id: uid(), clientId: g.clientId, label: 'Criteria changed', title: 'Your criteria were updated from your WhatsApp message', body: g.change, button: 'Check my criteria', href: '/dashboard?open=criteria', section: 'criteria' as const, at: today() }, ...n.updates],
-        }),
+        whatsapp: n.whatsapp.map((x) => (x === m ? { ...x, added: true } : x)),
+        log: keep([entry('WhatsApp agent', m.clientId ? `Read a message from Layla and added ${k} ${k === 1 ? 'detail' : 'details'} to ${nameOf(m.clientId)}’s record.` : 'Read a message from Layla. It had no client information, so nothing was added.'), ...n.log]),
+      };
+    }),
+    /** Use a detail in the client's criteria, keep it as a note, or remove it. */
+    decideDetail: (id: string, what: 'used' | 'note' | 'removed') => patch((n) => {
+      const m = n.whatsapp.find((x) => x.details.some((d) => d.id === id))!, d = m.details.find((x) => x.id === id)!, who = m.clientId!;
+      return {
+        whatsapp: n.whatsapp.map((x) => (x === m ? { ...x, details: x.details.map((y) => (y === d ? { ...y, ...(what === 'removed' ? { removed: true } : { decided: what }) } : y)) } : x)),
+        ...(what === 'used' && d.patch && { criteria: { ...n.criteria, [who]: withPatch(n.criteria[who], d.patch) } }),
+        ...(what !== 'note' && { log: keep([entry('WhatsApp agent', `${what === 'used' ? 'Layla updated the criteria of' : 'Layla removed a detail from'} ${nameOf(who)}: ${d.text}.`), ...n.log]) }),
       };
     }),
     addPick: (pick: Omit<Pick, 'at'>, edited: boolean) => patch((n) => {

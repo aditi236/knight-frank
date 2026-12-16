@@ -7,6 +7,7 @@ import { signalsOf } from '../../lib/describe.ts';
 import { fit, money, priceUsd } from '../../lib/search.ts';
 import { useStore } from '../../lib/store.tsx';
 import type { Client, Property } from '../../lib/types.ts';
+import { toReview } from '../../lib/whatsapp.ts';
 import { bg, ClientMark, Dialog, shortClass } from '../ui.tsx';
 
 const TABS = ['Inbox', 'Clients', 'Properties', 'WhatsApp', 'Agent activity'] as const;
@@ -21,7 +22,7 @@ export function useWaiting() {
   const s = useStore();
   return (id?: string) => ({
     inbox: s.enquiries.filter((e) => !e.reply && (!id || e.clientId === id)).length + s.access.filter((a) => a.status === 'requested' && (!id || a.clientId === id)).length,
-    changes: s.suggestions.filter((x) => x.status === 'waiting' && (!id || x.clientId === id)).length,
+    changes: s.clients.filter((c) => !id || c.id === id).reduce((n, c) => n + toReview(s.whatsapp, c.id).length, 0),
   });
 }
 
@@ -35,7 +36,7 @@ export function useUnsent() {
 export function AdminTabs() {
   const tab = useTab();
   const { inbox, changes } = useWaiting()();
-  const count: Partial<Record<Tab, number>> = { Inbox: inbox, WhatsApp: changes };
+  const count: Partial<Record<Tab, number>> = { Inbox: inbox, Clients: changes };
   return TABS.map((t) => <Link key={t} data-guide={`tab-${t}`} href={tabLink(t)} aria-current={t === tab ? 'page' : undefined}>{t}{!!count[t] && <span className="count">{count[t]}<span className="hide"> waiting</span></span>}</Link>);
 }
 
