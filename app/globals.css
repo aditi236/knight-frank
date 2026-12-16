@@ -35,7 +35,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 .top{position:sticky;top:0;z-index:30}
 .top .wrap{display:flex;align-items:stretch;gap:clamp(18px,3vw,44px);min-height:78px}.top .logo{display:flex;align-items:center}.top svg{width:112px;height:auto;display:block}
 .tabs{display:flex;gap:4px}.tabs a{display:flex;align-items:center;gap:7px;white-space:nowrap;padding:0 clamp(11px,1.2vw,20px);font-size:16px;font-weight:500;border-bottom:4px solid transparent;border-top:4px solid transparent}.tabs a:hover{background:#2c302c}.tabs a[aria-current]{border-bottom-color:var(--red);background:#2c302c}
-.tools{flex:none;white-space:nowrap}.tools .mono{width:36px;height:36px}.tools .mono svg{width:24px}.tools .sampletag{font-size:13px;color:#c9cbc8;white-space:nowrap}.tabs .dot{width:8px;height:8px;background:#ff5a7d}
+.tools{flex:none;white-space:nowrap}.tools .mono{width:36px;height:36px}.tools .mono svg{width:24px}.tabs .dot{width:8px;height:8px;background:#ff5a7d}
 .tools{margin-left:auto;display:flex;align-items:center;gap:16px;font-size:14px}.tools select{background:var(--ink);border:1px solid #888;min-height:44px;padding:0 8px}.tools a,.tools button{min-height:44px;display:inline-flex;align-items:center}.tools a:hover,.tools button:hover{text-decoration:underline;text-underline-offset:4px}
 footer{margin-top:auto}footer .wrap{padding-block:34px;font-size:14px;color:#d3d3d3;display:flex;gap:36px;align-items:center}.page>footer svg{width:96px;flex:none}.page{min-height:100vh;display:flex;flex-direction:column}
 
@@ -182,7 +182,7 @@ dialog{border:0;padding:0;width:min(620px,calc(100vw - 32px));max-height:92vh;co
 @media(min-width:901px){.onescreen .tools .cur{display:none}}
 .top .bell svg{width:24px}.tools .bell{position:relative;min-width:34px;justify-content:center}.tools .bell.has{gap:8px;min-height:38px;padding:0 14px 0 11px;background:var(--red);color:#fff;font-size:14.5px;font-weight:600;white-space:nowrap;transition:background .2s}.tools .bell.has:is(:hover,[aria-expanded=true]){background:var(--deep);text-decoration:none}.top .bell.has svg{width:20px}@media(max-width:640px){.bell .words{display:none}.tools .bell.has{gap:5px;padding:0 9px 0 7px}}.top{container-type:inline-size}.tabs a{min-width:max-content}
 @media(max-width:1060px){.top .wrap{flex-wrap:wrap;gap:0 18px}.top .logo{min-height:58px}.tabs{order:3;width:calc(100% + 40px);margin-inline:-20px;overflow-x:auto}.tabs a{flex:1;justify-content:center;min-height:46px}.filters{position:static}}
-@media(max-width:640px){.tools .sampletag,.tools .mono{display:none}}
+@media(max-width:640px){.tools .mono{display:none}}
 
 /* investment portal, property and compare pages */
 main:has(>.where,>.propage,>.versus){background:#f3f2ee}.where{padding-block:14px 14px}.where h1{font-size:32px;margin:4px 0 12px}.where .backlink{min-height:34px}

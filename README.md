@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3100. Choose a demo account on the sign-in page and it fills in the form for you. "Sample data" at the top returns everything to the starting point.
+Open http://localhost:3100. Choose a demo account on the sign-in page and it fills in the form for you. "Reset demo" at the bottom of every page returns everything to the starting point and clears the chats.
 
 | Check | Command |
 |---|---|

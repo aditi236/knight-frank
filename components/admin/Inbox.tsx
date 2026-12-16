@@ -45,7 +45,7 @@ export function Inbox() {
   const finish = (t: string) => { setChosen(undefined); setSaid(t); };
   return (
     <>
-      <div className="deskhead"><AdviserPhoto size={60} /><div><h1>Good to see you, Layla</h1><p className="grey">Replies are drafted for you. Nothing is sent until you approve it.</p></div></div>
+      <div className="deskhead"><AdviserPhoto size={60} /><div><h1>Good to see you again, Layla</h1><p className="grey">Replies are drafted for you, only sent after your approval.</p></div></div>
       <div className="jobs" data-guide="today">{tiles.map(([t, n, note, icon, href]) => {
         const inside = <><Badge name={icon} tone={n ? 'rose' : 'clay'} /><span><b>{n}</b>{t}<small>{note}</small></span>{href && <Icon name="next" size={20} />}</>;
         return href ? <Link key={t} href={href}>{inside}</Link> : <div key={t}>{inside}</div>;

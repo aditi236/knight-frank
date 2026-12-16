@@ -64,8 +64,8 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const turn = useRef(0);
   const memo = useMemorandum();
 
-  // One client must never see another client's conversation
-  useEffect(() => { turn.current++; setMessages([]); setOpen(false); setBusy(false); setEnquiry(null); setEditing(false); }, [s.user]);
+  // One client must never see another client's conversation. Resetting the demo clears it too
+  useEffect(() => { turn.current++; setMessages([]); setOpen(false); setBusy(false); setEnquiry(null); setEditing(false); }, [s.user, s.resets]);
 
   const tell = useCallback((text: string, more: Partial<Message> = {}) => setMessages((l) => [...l, { id: nextId++, text, reply: { text, ids: [], next: [] }, ...more }]), []);
 

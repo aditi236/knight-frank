@@ -61,6 +61,7 @@ function useStoreValue() {
   const [s, set] = useState<State>(start);
   const [ready, setReady] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [resets, setResets] = useState(0); // goes up with each reset, so the open chats clear too
 
   useEffect(() => {
     try {
@@ -94,7 +95,7 @@ function useStoreValue() {
   const actions = useMemo(() => ({
     signIn: (user: string) => patch(() => ({ user })),
     signOut: () => patch(() => ({ user: null })),
-    reset: () => set((now) => ({ ...start(), user: now.user })),
+    reset: () => { set((now) => ({ ...start(), user: now.user })); setResets((n) => n + 1); },
     sawGuide: () => patch((n) => ({ guideSeen: [...new Set([...n.guideSeen, n.user!])] })),
     setCurrency: (currency: Currency) => patch(() => ({ currency })),
 
@@ -212,7 +213,7 @@ function useStoreValue() {
   /** The deals one client sees, with confidential names hidden unless approved. For text an adviser sends them. */
   const dealsFor = useCallback((clientId: string) => s.properties.filter((p) => p.status === 'live').map((p) => mask(p, s.access.some((a) => a.clientId === clientId && a.propertyId === p.id && a.status === 'approved'))), [s.properties, s.access]);
 
-  return { ...s, ...actions, dealsFor, ready, saveError, client, clients, deals };
+  return { ...s, ...actions, dealsFor, ready, saveError, resets, client, clients, deals };
 }
 
 type Store = ReturnType<typeof useStoreValue>;

@@ -20,6 +20,7 @@ export function DeskAgent() {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>([]);
   const [offer, setOffer] = useState<{ client: string; property: string }>();
+  useEffect(() => { setLines([]); setOpen(false); setOffer(undefined); }, [s.resets]);
   const end = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), used = useRef(false);
   // A long answer is read from its start, so the last question goes to the top
   useEffect(() => {

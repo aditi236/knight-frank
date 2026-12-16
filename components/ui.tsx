@@ -55,7 +55,7 @@ export function Shell({ side, children }: { side: 'client' | 'staff'; children: 
   useEffect(() => { if (chat.open) setGuide(undefined); }, [chat.open]);
   if (!allowed) return <div className="page" aria-busy="true" />;
   const tabs = side === 'client' ? [['/dashboard', 'My dashboard'], ['/portal', 'Investment portal']] : [['/admin', 'Knight Frank admin']];
-  const reset = () => confirm('All properties, people and figures here are sample data. Reset the demo to its starting point?') && s.reset();
+  const reset = () => { if (confirm('Reset the demo? This clears everything you did, including the chats, for all demo accounts.')) { s.reset(); router.push(tabs[0][0]); } };
   const here = (h: string) => path.startsWith(h) || (h === '/dashboard' && path === '/portfolio') || (h === '/portal' && /^\/(property|compare)/.test(path));
   return (
     <div className={`page ${guide ? 'guided' : ''} ${path === '/dashboard' ? 'onescreen' : ''} ${side === 'staff' ? 'staff' : ''}`}>
@@ -67,7 +67,6 @@ export function Shell({ side, children }: { side: 'client' | 'staff'; children: 
             {side === 'staff' ? <Suspense><AdminTabs /></Suspense> : tabs.map(([h, t]) => <Link key={h} href={h} onClick={startAt(h)} aria-current={here(h) ? 'page' : undefined}>{t}</Link>)}
           </nav>
           <div className="tools">
-            <button className="sampletag" title="All properties, people and figures are sample data. Press to reset the demo" onClick={reset}>Sample data</button>
             <CurrencySelect />
             {s.client ? <ClientMark c={s.client} /> : <AdviserPhoto size={36} />}
             {s.client && <Bell onOpen={clear} />}
