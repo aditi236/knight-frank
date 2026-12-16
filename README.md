@@ -47,7 +47,7 @@ The ? icon at the top opens a short guide to the sections on the current page, f
 
 ## Atlas Agent, the assistant
 
-On a wide dashboard it is a search bar beside the adviser. Pressing the bar shows a ready first reply, counted from the client's own matches and messages, and questions to try. Everywhere else a button at the bottom right opens it. Answers appear in a chat. The bar, the button and the chat all say it is AI, and the chat says it is not a person. There is no other question box.
+On a wide dashboard it is a search bar beside the adviser. Pressing the bar shows a ready first reply, counted from the client's own matches and messages, and questions to try. Everywhere else a button at the bottom right opens it. Answers appear in a chat. The bar, the button and the chat all say it is AI. There is no other question box.
 
 It answers questions in plain words by setting the portal's real filters, and it can compare, explain and prepare an enquiry. The client always checks and sends the enquiry.
 
@@ -85,6 +85,7 @@ Limits: the portal cannot filter by occupancy, lease length or number of rooms, 
 | `lib/assistant.ts` | Understands questions and writes answers from the records |
 | `app/api/understand/` | Optional Claude step, on the server so the key stays private |
 | `lib/describe.ts` | Summaries, highlights and reasons for recommendations |
+| `components/Voice.tsx`, `lib/speech.ts` | Speaking to Atlas and Beacon: the microphone, and reading names that were misheard |
 | `lib/desk.ts` | Beacon Agent: reads an adviser's request and passes it to the right agent |
 | `lib/whatsapp.ts` | What the WhatsApp agent took from each message, and what reaches a client's record |
 | `lib/store.tsx` | Everything people change, and the Deal Scout alerts |
@@ -102,6 +103,7 @@ On the adviser's side, a button at the bottom right opens Beacon Agent. It reads
 - **Changes** are saved in this browser only. Open the client and adviser in the same browser to see both sides.
 - **Agents** follow fixed rules. Only Atlas Agent can use an AI model, and only with a key. The Claude step was checked live with seven questions, including the four in the brief.
 - **NDA acceptance and portfolio** show the journey only.
+- **Speech** is turned into text by the browser's own service (Chrome, Edge and Safari), which may work online. The portal receives only the words and stores no sound. The agents answer in text, and ask in text when something is missing. Browsers without this service show no microphone.
 - **Chats with Atlas** are not shown to the adviser. Agent activity lists only criteria changes and access requests made through it.
 - **The WhatsApp agent** is a simulation with prepared messages. Brokers would talk to it only in WhatsApp. The portal shows what it extracts and adds to each client's record. Clients are never alerted about it. A broker decides if a detail changes a client's criteria, which then shows in the client's portal without an alert.
 - **Memorandum uploads** record the file name, not the file.

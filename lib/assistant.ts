@@ -6,6 +6,7 @@
  */
 import { CLASSES, EMPTY, fit, incomeUsd, link, money, parentsOf, priceUsd, REGIONS, search, sortBy, SORTS, toQuery, USD_PER, type Filters, type Sort } from './search.ts';
 import { applyDelta, changesBetween, criteriaProblem, type Delta } from './criteria.ts';
+import { complete } from './speech.ts';
 import type { Client, Criteria, Currency, Property, Update } from './types.ts';
 
 export const KINDS = ['search', 'compare', 'property', 'best', 'count', 'average', 'enquire', 'updates', 'explain', 'advice', 'help', 'clear', 'unknown', 'open', 'save', 'unsave', 'currency', 'access', 'criteria'] as const;
@@ -73,6 +74,8 @@ export interface Reply {
   download?: string;
   next: string[];
   enquire?: { propertyId?: string };
+  /** The agent asked a question. The answer goes where {} is, and the request then carries on. */
+  waiting?: string;
 }
 
 /* ---------- words people use ---------- */
@@ -390,7 +393,18 @@ export function understand(text: string, context: Context): Intent {
   const unknownPlace = word && !named.length && (!hasPlace || (/\bin\s/.test(odd![0]) && /^\s*(or|and|,)/.test(t.slice(odd!.index + odd![0].length - odd![1].length + word.length)))) ? word : undefined;
   if (set || recognised || base.map || unknownPlace) return is('search', { set, unknownPlace });
   if (has(/^\s*(hi|hello|hey|help|thanks?|thank you|good (morning|afternoon|evening))\b|what can (you|i)|who are you|what are you|are you (a |an )?(real|human|person|bot|robot|ai)\b/)) return is('help');
-  return is('unknown');
+  return is('unknown', { term: has(/\b(buy|invest|find|show|want|need|looking for|search)\b.*\b(something|somewhere|propert(y|ies)|asset|assets|building|buildings|investment|place|deal|one)\b/) ? 'find' : undefined });
+}
+
+/**
+ * Reads a reply to a question the agent asked. A short answer such as a name completes the request.
+ * A new request is left as it is.
+ */
+export function followUp(text: string, waiting: string | undefined, ctx: Context): string {
+  if (!waiting) return text;
+  if (!['property', 'unknown', 'search', 'currency'].includes(understand(text, ctx).kind) || /^\s*(no|never ?mind|cancel|stop|show|find|what|which|how)\b/i.test(text)) return text;
+  const whole = complete(waiting, text);
+  return answer(understand(whole, ctx), ctx).waiting ? text : whole;
 }
 
 /* ---------- step 2: answer ---------- */
@@ -484,7 +498,7 @@ export function answer(i: Intent, ctx: Context): Reply {
       else list = toQuery(ctx.previous).size || ctx.previousSet ? sortBy(search(poolOf(ctx.previousSet, ctx), ctx.previous), i.sort ?? 'yield') : ctx.lastIds.map(find).filter((p): p is Property => !!p);
       const found = list.length;
       list = list.slice(0, Math.min(4, i.limit ?? (i.set || i.ids.length ? 4 : 3)));
-      if (list.length < 2) return say(found === 1 ? `I only found ${list[0].name}, and a comparison needs at least two properties.` : toQuery(ctx.previous).size && !i.ids.length && i.term !== 'new' ? 'Your current search has no results to compare. Try a wider search first.' : 'Tell me which properties to compare. For example, name two of them, or ask for the highest-yielding ones in a region.', { ids: list.map((p) => p.id), next: ['Compare my shortlist', 'Compare the three highest-yielding office assets in the UK'] });
+      if (list.length < 2) return say(found === 1 ? `I only found ${list[0].name}, and a comparison needs at least two properties.` : toQuery(ctx.previous).size && !i.ids.length && i.term !== 'new' ? 'Your current search has no results to compare. Try a wider search first.' : 'Tell me which properties to compare. For example, name two of them, or ask for the highest-yielding ones in a region.', { waiting: 'Compare {}', ids: list.map((p) => p.id), next: ['Compare my shortlist', 'Compare the three highest-yielding office assets in the UK'] });
       const y = sortBy(list, 'yield')[0], long = [...list].filter((p) => p.extra.averageLeaseYears != null).sort((a, b) => b.extra.averageLeaseYears! - a.extra.averageLeaseYears!);
       const none = list.length - long.length;
       return say(`I have opened a comparison of ${list.length} properties. ${y.name} has the highest net yield, at ${pct(y)}.${long.length > 1 ? ` ${long[0].name} has the longest average lease, at ${long[0].extra.averageLeaseYears} years.` : ''}${none ? ` Lease length is not recorded for ${none === list.length ? 'any of them' : none}.` : ''} Worth checking at ${y.name}: ${lower(y.watchPoint)}.${i.limit && i.limit > 4 ? ' Four is the most I can compare at once.' : ''}`, { ids: list.map((p) => p.id), table: true, href: `/compare?ids=${list.map((p) => p.id).join(',')}`, next: [`Send an enquiry about ${y.name}`] });
@@ -548,7 +562,7 @@ export function answer(i: Intent, ctx: Context): Reply {
     case 'open': {
       if (i.page === 'memorandum') {
         const p = i.ids[0] ? find(i.ids[0]) : undefined;
-        if (!p) return say('Which property’s memorandum would you like? Name it, or open its page first.', { next: ['Show my documents'] });
+        if (!p) return say('Which property’s memorandum would you like? Name it, or open its page first.', { waiting: 'Download the memorandum for {}', next: ['Show my documents'] });
         if (isLocked(p)) return answer({ ...i, kind: 'access' }, ctx);
         return say(`The sample investment memorandum for ${p.name} is downloading as a PDF, with its photos.`, { ids: [p.id], download: p.id, next: ['What should I check?', `Send an enquiry about ${p.name}`] });
       }
@@ -563,7 +577,7 @@ export function answer(i: Intent, ctx: Context): Reply {
     case 'save': case 'unsave': {
       const adding = i.kind === 'save';
       const list = i.ids.map(find).filter((p): p is Property => !!p);
-      if (!list.length) return say(`Which property should I ${adding ? 'save' : 'remove'}? Name it, or open its page first.`, { next: ['Show my shortlist'] });
+      if (!list.length) return say(`Which property should I ${adding ? 'save' : 'remove'}? Name it, or open its page first.`, { waiting: adding ? 'Save {}' : 'Remove {} from my shortlist', next: ['Show my shortlist'] });
       if (list.length > 4) return say(`That covers ${many(list.length)}. Please name the ones you want, up to four at a time.`, { ids: list.slice(0, 3).map((p) => p.id) });
       const todo = list.filter((p) => ctx.shortlist.includes(p.id) !== adding);
       if (!todo.length) return say(`${listed(list)} ${list.length > 1 ? 'are' : 'is'} ${adding ? 'already' : 'not'} on your shortlist.`, { ids: list.map((p) => p.id), next: ['Show my shortlist'] });
@@ -571,7 +585,7 @@ export function answer(i: Intent, ctx: Context): Reply {
       return say(`Done. I have ${adding ? 'added' : 'removed'} ${listed(todo)} ${adding ? 'to' : 'from'} your shortlist, which now has ${many(total)}.`, { ids: todo.map((p) => p.id), act: { type: i.kind, ids: todo.map((p) => p.id) }, next: total > 1 ? ['Compare my shortlist', 'Show my shortlist'] : ['Show my shortlist'] });
     }
     case 'currency': {
-      if (!i.to) return say('I can show prices in US dollars, euros, pounds or UAE dirhams. Which would you like?', { next: ['Show prices in USD', 'Show prices in EUR', 'Show prices in GBP', 'Show prices in AED'].filter((x) => !x.endsWith(cur)) });
+      if (!i.to) return say('I can show prices in US dollars, euros, pounds or UAE dirhams. Which would you like?', { waiting: 'Show prices in {}', next: ['Show prices in USD', 'Show prices in EUR', 'Show prices in GBP', 'Show prices in AED'].filter((x) => !x.endsWith(cur)) });
       if (i.to === cur) return say(`Prices are already in ${cur}.`);
       return say(`Done. Prices now show in ${i.to}. Conversions use fixed sample rates.`, { act: { type: 'currency', to: i.to } });
     }
@@ -579,7 +593,7 @@ export function answer(i: Intent, ctx: Context): Reply {
       const list = i.ids.map(find).filter((p): p is Property => !!p);
       const p = list[0];
       if (!p) return say('I could not find a confidential property like that.', { next: ['Show confidential properties'] });
-      if (list.length > 1) return say('Which one would you like access to? Open its page, then ask me again.', { ids: list.slice(0, 4).map((x) => x.id) });
+      if (list.length > 1) return say('Which one would you like access to? Tell me its city, or open its page.', { waiting: 'Request access to {}', ids: list.slice(0, 4).map((x) => x.id) });
       const state = ctx.access?.[p.id];
       if (!p.confidential || state === 'approved') return say(`${p.name} is already open to you. You do not need to request access.`, { ids: [p.id], next: [`Download the memorandum for ${p.name}`] });
       if (state === 'requested') return say('You have already asked for access to this one. Layla will let you know on your dashboard.', { ids: [p.id] });
@@ -596,8 +610,9 @@ export function answer(i: Intent, ctx: Context): Reply {
       return say(`Please check this change before I save it. ${many(count(next))} would meet all of your criteria, compared with ${count(old)} now.`, { confirm: { type: 'criteria', next, rows } });
     }
     case 'clear': return say(`I have cleared your search. All ${ctx.deals.length} properties are showing.`, { filters: { ...EMPTY }, href: '/portal' });
-    case 'help': return say('I am Atlas, an AI agent, not a person. I can find, compare and explain properties, save them to your shortlist, open any page, change your currency or criteria, and prepare an enquiry. What would you like?', { next: [EXAMPLES[0], 'Show my documents', 'Edit my criteria'] });
-    default: return say('Sorry, I did not understand that. Try naming a place, an asset class, a price or a yield. Layla can help with anything else.', { next: [EXAMPLES[0], 'What do you recommend for me?', 'Contact Layla'] });
+    case 'help': return say('I am Atlas, an AI agent. I can find, compare and explain properties, save them to your shortlist, open any page, change your currency or criteria, and prepare an enquiry. What would you like?', { next: [EXAMPLES[0], 'Show my documents', 'Edit my criteria'] });
+    default: if (i.term === 'find') return say('What kind of property are you looking for, and where?', { waiting: 'Show me {}', next: ['Hotels in the Middle East', 'Offices in Europe', 'What do you recommend for me?'] });
+      return say('Sorry, I did not understand that. Would you like to find a property, open your documents or contact Layla?', { next: [EXAMPLES[0], 'What do you recommend for me?', 'Contact Layla'] });
   }
 }
 

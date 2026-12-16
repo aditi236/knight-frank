@@ -5,6 +5,7 @@
  */
 import { matchesFor, missText, nearFor } from './brief.ts';
 import { fit, money, priceUsd } from './search.ts';
+import { called, complete, soundsLike } from './speech.ts';
 import type { Access, Client, Currency, Enquiry, Pick, Property, WaMessage } from './types.ts';
 import { detailsFor, toReview } from './whatsapp.ts';
 
@@ -16,7 +17,11 @@ export interface DeskFacts { clients: Client[]; properties: Property[]; whatsapp
 export interface Item { title: string; note?: string; tab?: TabName; more?: string; offer?: { client: string; property: string }; ask?: string; button?: string }
 /** What one smaller agent was asked to do, and what it found. */
 export interface Part { agent: Helper; did: string; items: Item[] }
-export interface DeskReply { text: string; parts: Part[]; next: string[]; publish?: string; tab?: TabName; about: { client?: string; property?: string } }
+export interface DeskReply { text: string; parts: Part[]; next: string[]; publish?: string; tab?: TabName;
+  /** Open the tab, or the drafted note, at once. */
+  go?: boolean; draft?: { client: string; property: string };
+  /** Beacon asked a question. The answer goes where {} is. */
+  waiting?: string; about: { client?: string; property?: string } }
 
 export const HELLO = ['What needs my attention today?', 'Brief me on Sara', 'What can I offer Daniel?', 'What did WhatsApp tell us about Maya?'];
 
@@ -26,7 +31,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 export function clientIn(text: string, clients: Client[]): Client | undefined {
   const said = new Set(wordsOf(text));
-  return clients.find((c) => wordsOf(c.contact).some((w) => said.has(w)) || text.toLowerCase().includes(c.organisation.toLowerCase()));
+  return clients.find((c) => wordsOf(c.contact).some((w) => said.has(w)) || text.toLowerCase().includes(c.organisation.toLowerCase()))
+    // A spoken first name may be spelled differently, such as Sarah for Sara
+    ?? clients.find((c) => [...said].some((w) => soundsLike(w, wordsOf(c.contact)[0] ?? '')));
 }
 /** A property by its full name, or by words only it uses. A tie means we do not know, so nothing is guessed. */
 export function propertyIn(text: string, list: Property[]): Property | undefined {
@@ -34,10 +41,23 @@ export function propertyIn(text: string, list: Property[]): Property | undefined
   if (whole) return whole;
   const said = new Set(wordsOf(text));
   const scored = list.map((p) => ({ p, n: wordsOf(p.name).filter((w) => w.length > 3 && !COMMON.has(w) && said.has(w)).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
-  return scored[0] && scored[0].n !== scored[1]?.n ? scored[0].p : undefined;
+  if (scored.length) return scored[0].n !== scored[1]?.n ? scored[0].p : undefined;
+  // Only long, unusual words may be slightly different, as speech can mishear a name
+  const near = list.filter((p) => wordsOf(p.name).some((w) => w.length > 5 && !COMMON.has(w) && [...said].some((x) => soundsLike(x, w))));
+  return near.length === 1 ? near[0] : undefined;
 }
 
-export function ask(text: string, f: DeskFacts, last: DeskReply['about'] = {}): DeskReply {
+/** Answers a request. If Beacon had asked a question, a short answer completes the earlier request. */
+export function ask(said: string, f: DeskFacts, last: DeskReply['about'] = {}, waiting?: string): DeskReply {
+  const text = called(said);
+  if (waiting && wordsOf(text).length <= 6 && !/^\s*(no|never ?mind|cancel|stop|what|which|who|how|open|publish|brief)\b/i.test(text)) {
+    const r = route(complete(waiting, text), f, last);
+    if (!r.waiting && (r.about.client || r.about.property)) return r;
+  }
+  return route(text, f, last);
+}
+
+function route(text: string, f: DeskFacts, last: DeskReply['about']): DeskReply {
   const t = text.toLowerCase(), has = (r: RegExp) => r.test(t);
   const points = has(/\b(them|they|their|her|him|his|it|this|that|one)\b/);
   const p = propertyIn(text, f.properties) ?? (points ? f.properties.find((x) => x.id === last.property) : undefined);
@@ -68,15 +88,18 @@ export function ask(text: string, f: DeskFacts, last: DeskReply['about'] = {}): 
     return { agent: 'Deal Scout', did: l.length ? `Found ${plural(l.length, 'full match', 'full matches')} not sent yet` : done ? 'Every full match has been sent' : 'Found no full match today', items: l.slice(0, n).map((x) => offer(who, x)) };
   };
 
+  const sending = has(/\b(send|draft|write|pitch|share)\b/);
+
   // Publish a draft. It is checked first and needs the adviser's yes
   if (has(/\b(publish|go live|make .* live)\b/)) {
     const drafts = f.properties.filter((x) => x.status === 'draft');
-    if (p && p.status === 'draft') {
-      const who = f.clients.filter((x) => fit(p, x.criteria).full);
-      return say(`Publish ${p.name}? All clients will be able to see it in the portal.`, { publish: p.id, parts: [{ agent: 'Deal Scout', did: who.length ? `Will alert ${plural(who.length, 'client')}` : 'Will alert nobody, because it is not a full match for any client', items: who.map((x) => ({ title: x.contact, note: 'Meets all 5 criteria' })) }] });
+    const d = p ?? (drafts.length === 1 ? drafts[0] : undefined);
+    if (d && d.status === 'draft') {
+      const who = f.clients.filter((x) => fit(d, x.criteria).full);
+      return say(`Publish ${d.name}? All clients will be able to see it in the portal.`, { publish: d.id, about: { property: d.id }, parts: [{ agent: 'Deal Scout', did: who.length ? `Will alert ${plural(who.length, 'client')}` : 'Will alert nobody, because it is not a full match for any client', items: who.map((x) => ({ title: x.contact, note: 'Meets all 5 criteria' })) }] });
     }
     if (p) return say(`${p.name} is ${p.status === 'live' ? 'already live' : 'archived. You can publish it again in Properties'}.`, { tab: 'Properties' });
-    return drafts.length ? say('Which draft should I publish?', { next: drafts.slice(0, 4).map((x) => `Publish ${x.name}`) }) : say('There are no drafts to publish.', { tab: 'Properties' });
+    return drafts.length ? say('Which draft should I publish?', { waiting: 'Publish {}', next: drafts.slice(0, 4).map((x) => `Publish ${x.name}`) }) : say('There are no drafts to publish.', { tab: 'Properties' });
   }
   if (has(/\bwhats ?app\b/) && !has(/\bopen\b/)) {
     if (c) return say(`Here is what your messages added to ${first}’s record.`, { parts: [notesPart(c, true)], next: [`Brief me on ${first}`, `What can I offer ${first}?`] });
@@ -86,19 +109,23 @@ export function ask(text: string, f: DeskFacts, last: DeskReply['about'] = {}): 
   const open = /\b(?:open|go to|take me to)\b.*?\b(inbox|clients?|propert(?:y|ies)|whatsapp|activity)\b/.exec(t);
   if (open) {
     const tab = ({ i: 'Inbox', c: 'Clients', p: 'Properties', w: 'WhatsApp', a: 'Agent activity' } as const)[open[1][0] as 'i'];
-    return say(`Opening ${tab}.`, { tab });
+    return say(`Opening ${tab}.`, { tab, go: true });
   }
   if (has(/\b(repl(y|ies)|enquir(y|ies)|inbox|answer|access requests?)\b/)) {
     const part = inboxPart(c?.id);
-    return part ? say('The replies are drafted. Nothing is sent until you approve it.', { parts: [part], tab: 'Inbox' }) : say(c ? `Nothing from ${first} is waiting for an answer.` : 'Your inbox is clear.', { next: ['What needs my attention today?'] });
+    return part ? say('The replies are drafted. Nothing is sent until you approve it.', { parts: [part], tab: 'Inbox', go: true }) : say(c ? `Nothing from ${first} is waiting for an answer.` : 'Your inbox is clear.', { next: ['What needs my attention today?'] });
   }
   // One client and one property: check the fit, then draft the note
   if (c && p) {
     if (p.status !== 'live') return say(`${p.name} is not live, so it cannot be sent yet.`, { next: p.status === 'draft' ? [`Publish ${p.name}`] : [] });
     const x = fit(p, c.criteria);
-    return say(`${p.name} meets ${x.met} of ${first}’s 5 criteria.${sent(c.id, p.id) ? ' You have already sent it.' : ''}`, { parts: [
+    return say(`${p.name} meets ${x.met} of ${first}’s 5 criteria.${sent(c.id, p.id) ? ' You have already sent it.' : ''}${sending ? ' The draft is open for you to check and send.' : ''}`, { ...(sending && { draft: { client: c.id, property: p.id } }), parts: [
       { agent: 'Deal Scout', did: x.full ? 'Checked the criteria. All 5 are met' : x.near ? `Misses one: ${missText(p, c, f.currency)}` : `Misses ${x.missed.join(', ').toLowerCase()}`, items: [] },
       { agent: 'Adviser Assistant', did: `Drafted a note to ${first}. You check and send it`, items: [offer(c, p)] }] });
+  }
+  if (p && sending) {
+    const l = f.clients.filter((x) => fit(p, x.criteria).full);
+    return say(`Which client should I draft it for?${l.length ? ` ${p.name} is a full match for ${l.map((x) => x.contact).join(', ')}.` : ''}`, { waiting: `Draft a note to {} about ${p.name}`, next: (l.length ? l : nearFor(p, f.clients)).slice(0, 4).map((x) => `Draft a note to ${x.contact.split(' ')[0]} about ${p.name}`) });
   }
   if (p) {
     const full = f.clients.filter((x) => fit(p, x.criteria).full), near = nearFor(p, f.clients), live = p.status === 'live';
@@ -110,6 +137,8 @@ export function ask(text: string, f: DeskFacts, last: DeskReply['about'] = {}): 
     const k = c.criteria, inbox = inboxPart(c.id);
     return say(`${c.contact}, ${c.organisation}. Wants ${k.assetClasses.map((a) => (a.startsWith('Industrial') ? 'logistics' : a.toLowerCase())).join(', ')} in ${k.regions.join(', ')}, from ${money(k.minPriceUsd, f.currency)} to ${money(k.maxPriceUsd, f.currency)}, with a yield of ${k.minYieldPct.toFixed(1)}% or more.`, { parts: [...(inbox ? [inbox] : []), notesPart(c, false), dealsPart(c, 2)], tab: 'Clients' });
   }
+  if (has(/\b(brief|prepare)\b/)) return say('Which client should I brief you on?', { waiting: 'Brief me on {}', next: f.clients.slice(0, 4).map((x) => `Brief me on ${x.contact.split(' ')[0]}`) });
+  if (sending && !has(/\b(who|which)\b/)) return say('Which client is it for?', { waiting: 'What can I offer {}?', next: [...f.clients].sort((a, b) => unsent(b).length - unsent(a).length).slice(0, 4).map((x) => `What can I offer ${x.contact.split(' ')[0]}?`) });
   if (has(/\b(who|which clients?|match(es)?|call|offer|send|draft)\b/)) {
     const l = f.clients.map((x) => ({ x, n: unsent(x).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
     return l.length ? say('These clients have full matches you have not sent yet.', { parts: [{ agent: 'Deal Scout', did: `Checked ${plural(f.clients.length, 'client')}`, items: l.map(({ x, n }) => ({ title: x.contact, note: `${plural(n, 'match', 'matches')} to send`, ask: `What can I offer ${x.contact}?`, button: 'Show' })) }] }) : say('Every full match has been sent.');

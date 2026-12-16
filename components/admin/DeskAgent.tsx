@@ -6,6 +6,7 @@ import { fit } from '../../lib/search.ts';
 import { useStore } from '../../lib/store.tsx';
 import { useAssistant } from '../Assistant.tsx';
 import { Icon, type IconName } from '../Icon.tsx';
+import { AskBox } from '../Voice.tsx';
 import { MatchDialog, tabLink } from './parts.tsx';
 
 export const AGENT_ICON: Record<Helper, IconName> = { 'Deal Scout': 'star', 'Adviser Assistant': 'chat', 'WhatsApp agent': 'sliders' };
@@ -18,7 +19,6 @@ export function DeskAgent() {
   const { open, setOpen } = useAssistant(); // shares the open state, so the help guide and the chat never overlap
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>([]);
-  const [q, setQ] = useState('');
   const [offer, setOffer] = useState<{ client: string; property: string }>();
   const end = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), used = useRef(false);
   // A long answer is read from its start, so the last question goes to the top
@@ -39,11 +39,17 @@ export function DeskAgent() {
   const send = (text: string) => {
     const words = text.trim();
     if (!words) return;
+    const now = lines.at(-1);
+    // A spoken or typed yes or no answers the question about publishing
+    if (now?.reply?.publish && !now.settled) {
+      const yes = /^\s*(yes|yep|yeah|ok|okay|confirm|go ahead|do it|publish( it)?)( please)?\W*$/i.test(words), no = /^\s*(no|cancel|don'?t|stop|never ?mind)\b/i.test(words);
+      if (yes || no) { setLines((l) => [...l, { id: nextId++, me: true, text: words }]); return publish(now, yes); }
+    }
     const last = [...lines].reverse().find((m) => m.reply)?.reply?.about;
-    const r = ask(words, s, last);
-    setQ('');
+    const r = ask(words, s, last, now?.reply?.waiting);
     setLines((l) => [...l.map((m) => ({ ...m, settled: true })), { id: nextId++, me: true, text: words }, { id: nextId++, text: r.text, reply: r }]);
-    if (r.tab && /^Opening /.test(r.text)) go(tabLink(r.tab));
+    if (r.draft) setOffer(r.draft);
+    else if (r.go && r.tab) go(tabLink(r.tab));
   };
   const publish = (line: Line, yes: boolean) => {
     const p = s.properties.find((x) => x.id === line.reply!.publish);
@@ -54,7 +60,7 @@ export function DeskAgent() {
     tell(`${p.name} is live. ${told.length ? `Deal Scout alerted ${told.join(', ')}.` : 'It is not a full match for any client, so nobody was alerted.'}`);
   };
   const act = (i: Item) => (i.offer ? setOffer(i.offer) : i.ask ? send(i.ask) : i.tab && go(tabLink(i.tab, i.more)));
-  const lastId = lines.at(-1)?.id;
+  const end_ = lines.at(-1), lastId = end_?.id, asks = !!end_?.reply && !end_.settled && !!(end_.reply.waiting || end_.reply.publish);
   return (
     <>
       {!open && <button ref={button} className="agentbtn noprint" data-guide="main-agent" aria-expanded={false} onClick={() => setOpen(true)}><i><Icon name="spark" size={24} /></i><span><b>{MAIN}</b><small>Runs your other agents</small></span></button>}
@@ -74,12 +80,12 @@ export function DeskAgent() {
                   {r?.parts.map((p) => <section key={p.agent} className="part"><header><Icon name={AGENT_ICON[p.agent]} size={20} /><span><b>{p.agent}</b><small>{p.did}</small></span></header>
                     {p.items.length > 0 && <ul>{p.items.map((i, n) => <li key={n}><span>{i.title}{i.note && <small>{i.note}</small>}</span>{i.button && <button className="text" onClick={() => act(i)}>{i.button}<span className="hide">: {i.title}</span></button>}</li>)}</ul>}</section>)}
                   {r?.publish && !m.settled && <div className="row"><button className="btn" onClick={() => publish(m, true)}>Publish</button><button className="btn plain" onClick={() => publish(m, false)}>Cancel</button></div>}
-                  {m.id === lastId && r && (r.next.length > 0 || r.tab) && <div className="row nexts">{r.tab && !/^Opening /.test(r.text) && <button className="try" onClick={() => go(tabLink(r.tab!, r.tab === 'Clients' && r.about.client ? `&client=${r.about.client}` : ''))}>Open {r.tab}</button>}{r.next.map((n) => <button key={n} className="try" onClick={() => send(n)}>{n}</button>)}</div>}
+                  {m.id === lastId && r && (r.next.length > 0 || r.tab) && <div className="row nexts">{r.tab && !r.go && <button className="try" onClick={() => go(tabLink(r.tab!, r.tab === 'Clients' && r.about.client ? `&client=${r.about.client}` : ''))}>Open {r.tab}</button>}{r.next.map((n) => <button key={n} className="try" onClick={() => send(n)}>{n}</button>)}</div>}
                 </div>
               );
             })}
           </div>
-          <footer><form className="ask" onSubmit={(e) => { e.preventDefault(); send(q); }}><input aria-label={`Ask ${MAIN}`} placeholder="Name a client or property" maxLength={400} autoFocus value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn" aria-label="Ask" disabled={!q.trim()}><Icon name="arrow" size={20} /></button></form><p className="tiny grey">Follows fixed rules and uses portal records only. You approve anything a client receives.</p></footer>
+          <footer><AskBox name={MAIN} placeholder="Name a client or property" again={asks ? lastId : undefined} onAsk={send} /><p className="tiny grey">Follows fixed rules and uses portal records only. You approve anything a client receives.</p></footer>
         </aside>
       )}
       {offer && <MatchDialog key={`${offer.client}${offer.property}`} c={s.clients.find((c) => c.id === offer.client)!} property={offer.property} onClose={() => setOffer(undefined)} onSent={(t) => tell(t)} />}

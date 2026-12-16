@@ -2,11 +2,13 @@
 import { Icon } from './Icon.tsx';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { answer, draftFor, EXAMPLES, fromModel, TASKS, understand, type Context, type Intent, type Reply } from '../lib/assistant.ts';
+import { answer, draftFor, EXAMPLES, followUp, fromModel, TASKS, understand, type Context, type Intent, type Reply } from '../lib/assistant.ts';
 import type { Criteria, Currency } from '../lib/types.ts';
 import { EMPTY, fromQuery, link, money, priceUsd, toQuery, type Filters } from '../lib/search.ts';
 import { useMemorandum } from './Memo.tsx';
+import { called } from '../lib/speech.ts';
 import { useStore } from '../lib/store.tsx';
+import { AskBox, Mic, typed, useVoice, VoiceNote } from './Voice.tsx';
 import { CriteriaDialog } from './CriteriaDialog.tsx';
 import { chipsOf } from './FilterBar.tsx';
 import { bg, EnquiryDialog } from './ui.tsx';
@@ -103,11 +105,11 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   }, [s, tell]);
 
   const ask = useCallback(async (q: string) => {
-    const text = q.trim().slice(0, 400);
+    const text = called(q).slice(0, 400);
     const me = s.client;
     if (!text || !me || busy) return;
     const latest = messages.at(-1);
-    const said = { id: nextId++, me: true, text };
+    const said = { id: nextId++, me: true, text: q.trim().slice(0, 400) };
     if (latest && /^\s*(undo( that| it)?|go back)\W*$/i.test(text) && (latest.revert || (latest.reply?.href && latest.before && latest.before !== latest.reply.href))) { setMessages((l) => [...l, said]); return undo(latest); }
     if (latest?.reply?.confirm && !latest.settled) {
       const no = /^\s*(no|cancel|don'?t|stop|leave it|never ?mind)\b/i.test(text), ok = /^\s*(yes|yep|ok|okay|confirm|go ahead|do it|save it|please do)\b\W*$/i.test(text);
@@ -130,10 +132,14 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     setOpen(true);
     setBusy(true);
     setMessages((l) => [...l, said]);
-    const rules = understand(text, c);
-    const ai = TASKS.includes(rules.kind) ? null : await askClaude(text, c);
+    // A short answer to Atlas's own question completes the earlier request
+    const full = followUp(text, latest?.reply?.waiting, c);
+    const rules = understand(full, c);
+    // Claude helps with a task only when the rules could not tell which property was meant
+    const unsure = ['save', 'unsave', 'open'].includes(rules.kind) && !!answer(rules, c).waiting;
+    const ai = TASKS.includes(rules.kind) && !unsure ? null : await askClaude(full, c);
     if (mine !== turn.current) return; // signed out, or started again, while waiting
-    const intent = ai ?? rules;
+    const intent = !ai || (unsure && (ai.kind !== rules.kind || !ai.ids.length)) || (ai.kind === 'unknown' && rules.kind === 'unknown') ? rules : ai;
     const reply = answer(intent, c);
     const act = reply.act;
     const revert: Revert | undefined = !act ? undefined : act.type === 'currency' ? { type: 'currency', to: s.currency } : { type: 'saved', ids: act.ids, on: act.type === 'unsave' };
@@ -162,17 +168,6 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-function Ask({ label }: { label: string }) {
-  const a = useAssistant();
-  const [q, setQ] = useState('');
-  return (
-    <form className="ask" onSubmit={(e) => { e.preventDefault(); if (q.trim() && !a.busy) { a.ask(q); setQ(''); } }}>
-      <input aria-label={label} placeholder={label} maxLength={400} autoFocus value={q} onChange={(e) => setQ(e.target.value)} />
-      <button className="btn" aria-label="Ask" disabled={a.busy || !q.trim()}><Icon name="arrow" size={20} /></button>
-    </form>
-  );
-}
-
 /** Opens Atlas Agent from the bottom of each page. On a wide dashboard, AgentBar takes its place. */
 function AgentButton() {
   const a = useAssistant();
@@ -186,16 +181,19 @@ export function AgentBar({ hello, tries }: { hello: string; tries: string[] }) {
   const a = useAssistant();
   const [q, setQ] = useState('');
   const [on, setOn] = useState(false);
+  const v = useVoice((text) => send(text), (text) => setQ(text));
   const send = (text: string) => { if (!text.trim() || a.busy) return; setQ(''); setOn(false); a.setOpen(true); a.ask(text); };
   return (
     <div className={`agentbar noprint ${a.open ? 'away' : ''}`} data-guide="assistant" onFocus={() => { if (!quiet) setOn(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOn(false); }} onKeyDown={(e) => { if (e.key === 'Escape') setOn(false); }}>
-      <form className="ask" onSubmit={(e) => { e.preventDefault(); send(q); }}>
+      <form className="ask" onSubmit={(e) => { e.preventDefault(); v.cancel(); typed(); send(q); }}>
         <i><Icon name="spark" size={20} /></i>
-        <input aria-label="Ask Atlas Agent, an AI assistant" placeholder={`Ask Atlas, our AI assistant: “${tries[0]}”`} maxLength={400} value={q} onClick={() => setOn(true)} onChange={(e) => setQ(e.target.value)} />
+        <input aria-label="Ask Atlas Agent, an AI assistant" placeholder={`Ask Atlas, our AI assistant: “${tries[0]}”`} maxLength={400} value={q} onClick={() => setOn(true)} onChange={(e) => { if (v.on) v.cancel(); setQ(e.target.value); }} />
+        <Mic v={v} name="Atlas Agent" disabled={a.busy} />
         <button className="btn" aria-label="Ask" disabled={a.busy || !q.trim()}><Icon name="arrow" size={20} /></button>
       </form>
       {/* Keeps the bar focused while a suggestion is pressed, so the list does not close first */}
-      {on && !q && <div className="agentpre" onMouseDown={(e) => e.preventDefault()}><p><b>Atlas Agent</b> <span className="grey"></span></p><p>{hello}</p><div className="stack">{tries.map((t) => <button key={t} type="button" className="try" onClick={() => send(t)}>{t}</button>)}</div></div>}
+      {(v.on || v.problem) && <div className="agentpre"><VoiceNote v={v} /></div>}
+      {on && !q && !v.on && !v.problem && <div className="agentpre" onMouseDown={(e) => e.preventDefault()}><p><b>Atlas Agent</b> <span className="grey"></span></p><p>{hello}</p><div className="stack">{tries.map((t) => <button key={t} type="button" className="try" onClick={() => send(t)}>{t}</button>)}</div></div>}
     </div>
   );
 }
@@ -208,7 +206,9 @@ export function AssistantPanel() {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (a.messages.length) end.current?.scrollTo({ top: end.current.scrollHeight }); }, [a.messages, a.busy, a.open]);
   const about = a.enquiry?.propertyId ? s.deals.find((p) => p.id === a.enquiry!.propertyId) : undefined;
-  const lastId = a.messages.at(-1)?.id;
+  const lastId = a.messages.at(-1)?.id, lastOne = a.messages.at(-1);
+  // A private sale's agreement needs the button, so Atlas does not listen for a yes there
+  const asks = !!lastOne && !lastOne.settled && (!!lastOne.reply?.waiting || lastOne.reply?.confirm?.type === 'criteria');
   // Closing the chat puts the keyboard back on the button that opened it
   const used = useRef(false);
   useEffect(() => {
@@ -227,7 +227,7 @@ export function AssistantPanel() {
       {!a.open && <AgentButton />}
       {a.open && (
         <aside className="chat" aria-label="Atlas Agent, an AI chat">
-          <header className="dark"><i><Icon name="spark" size={24} /></i><div><b>Atlas Agent</b><small>An AI agent, not a person</small></div><button className="close" aria-label="Close the chat" onClick={() => a.setOpen(false)}>×</button></header>
+          <header className="dark"><i><Icon name="spark" size={24} /></i><div><b>Atlas Agent</b></div><button className="close" aria-label="Close the chat" onClick={() => a.setOpen(false)}>×</button></header>
           <div className="talk" ref={end} role="log" aria-live="polite">
             {!a.messages.length && <div className="stack"><p>Hello {s.client?.contact.split(' ')[0]}. I am Atlas, an AI agent. I can find and compare properties, open pages and change your settings. I ask before anything important.</p>{[...EXAMPLES.slice(0, 2), 'Open my documents', 'Raise my budget to $200m'].map((x) => <button key={x} className="try" onClick={() => a.ask(x)}>{x}</button>)}</div>}
             {a.messages.map((m) => {
@@ -250,7 +250,7 @@ export function AssistantPanel() {
             })}
             {a.busy && <p className="grey" role="status">Reading your question…</p>}
           </div>
-          <footer><Ask label="Ask Atlas a question" /><p className="tiny grey">Figures come from the property records. {{ claude: 'Claude, an AI model, read your question.', rules: 'Built-in rules read your question.', none: 'Claude, an AI model, or built-in rules read your questions.' }[[...a.messages].reverse().find((m) => m.by)?.by ?? 'none']}</p></footer>
+          <footer><AskBox name="Atlas Agent" placeholder="Ask Atlas a question" busy={a.busy} again={asks ? lastId : undefined} onAsk={a.ask} /><p className="tiny grey">Figures come from the property records. {{ claude: 'Claude, an AI model, read your question.', rules: 'Built-in rules read your question.', none: 'Claude, an AI model, or built-in rules read your questions.' }[[...a.messages].reverse().find((m) => m.by)?.by ?? 'none']}</p></footer>
         </aside>
       )}
       {a.editing && s.client && <CriteriaDialog c={s.client} onClose={a.closeEditing} />}

@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 3100",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings --test lib/search.test.ts lib/assistant.test.ts lib/guide.test.ts lib/memorandum.test.ts lib/whatsapp.test.ts lib/desk.test.ts"
+    "test": "node --experimental-strip-types --no-warnings --test lib/search.test.ts lib/assistant.test.ts lib/guide.test.ts lib/memorandum.test.ts lib/whatsapp.test.ts lib/desk.test.ts lib/speech.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

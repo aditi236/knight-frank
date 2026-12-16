@@ -37,7 +37,7 @@ export const CLIENT: Group[] = [
   ]),
   group('On every page', [
     ['tabs', 'Main pages', 'My dashboard is about you. Investment portal shows every property.'],
-    ['assistant', 'Atlas Agent', 'Our AI agent. It finds properties, opens pages and answers questions. You can undo what it does.'],
+    ['assistant', 'Atlas Agent', 'Our AI agent. It finds properties, opens pages and answers questions. Type, or press the microphone and speak. You can undo what it does.'],
     ['bell', 'What’s new', 'Point at the bell or press it to see your messages. The number shows how many you have not read.'],
     ['currency', 'Currency', 'Show all prices in dollars, euros, pounds or dirhams.'],
   ]),
@@ -71,7 +71,7 @@ export const STAFF: Group[] = [
     ['log', 'Activity record', 'The newest actions are at the top.'],
   ]),
   group('On every page', [
-    ['main-agent', 'Beacon Agent', 'Your main agent. Say what you need, and it passes the work to the right agent.'],
+    ['main-agent', 'Beacon Agent', 'Your main agent. Type or speak, and it passes the work to the right agent.'],
     ['currency', 'Currency', 'Show all prices in dollars, euros, pounds or dirhams.'],
   ]),
 ];
