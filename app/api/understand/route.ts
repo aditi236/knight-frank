@@ -6,6 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { KINDS, METRICS, PAGES, SET_NAMES, TOPICS, GLOSSARY } from '../../../lib/assistant.ts';
 import { CLASSES, REGIONS, SORTS } from '../../../lib/search.ts';
+import { CLIENT_HOW } from '../../../lib/howto.ts';
 import { aiAllowed as allowed, aiEnabled as enabled } from '../limits.ts';
 
 const list = (values: readonly string[]) => ({ type: 'array', items: { type: 'string', enum: [...values] } });
@@ -19,7 +20,7 @@ const properties = {
   priceMin: maybe('number'), priceMax: maybe('number'), currency: choice(['USD', 'EUR', 'GBP', 'AED']), yieldMin: maybe('number'), yieldMax: maybe('number'), yieldAbove: { type: 'boolean' },
   incomeMin: maybe('number'), sizeMin: maybe('number'), sizeMax: maybe('number'), clear: list(['location', 'asset', 'tenure', 'price', 'yield']),
   sort: choice(Object.keys(SORTS)), limit: maybe('integer'), topic: choice(TOPICS), metric: choice(METRICS), set: choice(SET_NAMES), term: choice(Object.keys(GLOSSARY)),
-  unknownPlace: maybe('string'), map: { type: 'boolean' }, ignored: words, page: choice(PAGES),
+  unknownPlace: maybe('string'), map: { type: 'boolean' }, ignored: words, page: choice(PAGES), how: choice(CLIENT_HOW.map((h) => h.key)),
 };
 const schema = { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
 
@@ -36,6 +37,7 @@ kind:
 - open: go to a page. Fill page. For memorandum, also fill propertyIds.
 - save, unsave: add to or remove from the shortlist. Fill propertyIds. currency: change the display currency. Fill currency.
 - access: ask to see a confidential property. Fill propertyIds. criteria: change the client's saved criteria.
+- how: how to use the portal, where something is, or what a page or button is for, such as "how do I compare?" or "where are my documents?". Fill how with the closest topic: ${CLIENT_HOW.map((h) => `${h.key} (${h.q})`).join(', ')}. A request to do something now, such as "compare these" or "open my documents", is that task, not how.
 
 Use null or "none" for anything the message does not say.
 

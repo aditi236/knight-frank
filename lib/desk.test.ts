@@ -57,7 +57,7 @@ test('what Claude reads becomes a request the rules send to the right agent', ()
   assert.equal(via({ action: 'publish', property: draft.id }).publish, draft.id);
   assert.equal(via({ action: 'open', tab: 'WhatsApp' }).tab, 'WhatsApp');
   assert.equal(via({ action: 'brief', client: 'none' }).waiting, 'Brief me on {}');
-  for (const action of ACTIONS) { const i = fromModel({ action, client: 'C1', property: hotel, tab: 'Inbox' }, f)!; const q = requestFor(i, f); if (q) assert.doesNotMatch(ask(q, f).text, /did not understand/, action); }
+  for (const action of ACTIONS) { const i = fromModel({ action, client: 'C1', property: hotel, tab: 'Inbox', how: 'inbox' }, f)!; const q = requestFor(i, f); if (q) assert.doesNotMatch(ask(q, f).text, /did not understand/, action); }
 });
 
 test('only known jobs, clients, properties and tabs are kept from Claude', () => {

@@ -86,6 +86,7 @@ Limits: the portal cannot filter by occupancy, lease length or number of rooms, 
 | `app/api/understand/` | Optional Claude step, on the server so the key stays private |
 | `lib/describe.ts` | Summaries, highlights and reasons for recommendations |
 | `components/Voice.tsx`, `lib/speech.ts` | Speaking to Atlas and Beacon: the microphone, and reading names that were misheard |
+| `lib/howto.ts` | Fixed help answers for both agents: what each page or tab is for, and where to find things |
 | `lib/desk.ts` | Beacon Agent: reads an adviser's request and passes it to the right agent |
 | `app/api/desk/` | Optional Claude step for Beacon, on the server |
 | `app/api/limits.ts` | One spending limit shared by both Claude steps |
@@ -106,6 +107,8 @@ On the adviser's side, a button at the bottom right opens Beacon Agent. It reads
 - **Agents** follow fixed rules. Atlas and Beacon can use Claude to read what people ask, and only with a key. Claude never does the work or writes a figure. Atlas's Claude step was checked live with seven questions, including the four in the brief, and Beacon's with four requests on 17 December 2026.
 - **Beacon sends client names to Claude.** It sends client names, organisations, property names and the last few lines of the chat, but no prices, criteria or WhatsApp messages. This assumes secure sign-in and Knight Frank's own agreement with Anthropic. Atlas sends no client names.
 - **NDA acceptance and portfolio** show the journey only.
+- **Help questions** such as "how do I upload a spreadsheet?" get a fixed answer written in `lib/howto.ts`. Claude, or the rules, only choose which one, so an agent cannot give made-up instructions.
+- **The microphone** listens through pauses until the person presses it again. The words appear in the box as they are heard and stay there to check and send.
 - **Speech** is turned into text by the browser's own service (Chrome, Edge and Safari), which may work online. The portal receives only the words and stores no sound. The agents answer in text, and ask in text when something is missing. Browsers without this service show no microphone.
 - **Chats with Atlas** are not shown to the adviser. Agent activity lists only criteria changes and access requests made through it.
 - **The WhatsApp agent** is a simulation with prepared messages. Brokers would talk to it only in WhatsApp. The portal shows what it extracts and adds to each client's record. Clients are never alerted about it. A broker decides if a detail changes a client's criteria, which then shows in the client's portal without an alert.

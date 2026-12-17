@@ -8,7 +8,7 @@ import { EMPTY, fromQuery, link, money, priceUsd, toQuery, type Filters } from '
 import { useMemorandum } from './Memo.tsx';
 import { called } from '../lib/speech.ts';
 import { useStore } from '../lib/store.tsx';
-import { AskBox, Mic, typed, useVoice, VoiceNote } from './Voice.tsx';
+import { AskBox, Mic, useVoice, VoiceNote } from './Voice.tsx';
 import { CriteriaDialog } from './CriteriaDialog.tsx';
 import { chipsOf } from './FilterBar.tsx';
 import { bg, EnquiryDialog } from './ui.tsx';
@@ -181,14 +181,14 @@ export function AgentBar({ hello, tries }: { hello: string; tries: string[] }) {
   const a = useAssistant();
   const [q, setQ] = useState('');
   const [on, setOn] = useState(false);
-  const v = useVoice((text) => send(text), (text) => setQ(text));
+  const v = useVoice((text) => setQ(text));
   const send = (text: string) => { if (!text.trim() || a.busy) return; setQ(''); setOn(false); a.setOpen(true); a.ask(text); };
   return (
     <div className={`agentbar noprint ${a.open ? 'away' : ''}`} data-guide="assistant" onFocus={() => { if (!quiet) setOn(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOn(false); }} onKeyDown={(e) => { if (e.key === 'Escape') setOn(false); }}>
-      <form className="ask" onSubmit={(e) => { e.preventDefault(); v.cancel(); typed(); send(q); }}>
+      <form className="ask" onSubmit={(e) => { e.preventDefault(); v.cancel(); send(q); }}>
         <i><Icon name="spark" size={20} /></i>
         <input aria-label="Ask Atlas Agent, an AI assistant" placeholder={`Ask Atlas, our AI assistant: “${tries[0]}”`} maxLength={400} value={q} onClick={() => setOn(true)} onChange={(e) => { if (v.on) v.cancel(); setQ(e.target.value); }} />
-        <Mic v={v} name="Atlas Agent" disabled={a.busy} />
+        <Mic v={v} name="Atlas Agent" disabled={a.busy} text={q} />
         <button className="btn" aria-label="Ask" disabled={a.busy || !q.trim()}><Icon name="arrow" size={20} /></button>
       </form>
       {/* Keeps the bar focused while a suggestion is pressed, so the list does not close first */}
@@ -206,9 +206,8 @@ export function AssistantPanel() {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (a.messages.length) end.current?.scrollTo({ top: end.current.scrollHeight }); }, [a.messages, a.busy, a.open]);
   const about = a.enquiry?.propertyId ? s.deals.find((p) => p.id === a.enquiry!.propertyId) : undefined;
-  const lastId = a.messages.at(-1)?.id, lastOne = a.messages.at(-1);
+  const lastId = a.messages.at(-1)?.id;
   // A private sale's agreement needs the button, so Atlas does not listen for a yes there
-  const asks = !!lastOne && !lastOne.settled && (!!lastOne.reply?.waiting || lastOne.reply?.confirm?.type === 'criteria');
   // Closing the chat puts the keyboard back on the button that opened it
   const used = useRef(false);
   useEffect(() => {
@@ -250,7 +249,7 @@ export function AssistantPanel() {
             })}
             {a.busy && <p className="grey" role="status">Reading your question…</p>}
           </div>
-          <footer><AskBox name="Atlas Agent" placeholder="Ask Atlas a question" busy={a.busy} again={asks ? lastId : undefined} onAsk={a.ask} /><p className="tiny grey">Figures come from the property records. {{ claude: 'Claude, an AI model, read your question.', rules: 'Built-in rules read your question.', none: 'Claude, an AI model, or built-in rules read your questions.' }[[...a.messages].reverse().find((m) => m.by)?.by ?? 'none']}</p></footer>
+          <footer><AskBox name="Atlas Agent" placeholder="Ask Atlas a question" busy={a.busy} onAsk={a.ask} /><p className="tiny grey">Figures come from the property records. {{ claude: 'Claude, an AI model, read your question.', rules: 'Built-in rules read your question.', none: 'Claude, an AI model, or built-in rules read your questions.' }[[...a.messages].reverse().find((m) => m.by)?.by ?? 'none']}</p></footer>
         </aside>
       )}
       {a.editing && s.client && <CriteriaDialog c={s.client} onClose={a.closeEditing} />}

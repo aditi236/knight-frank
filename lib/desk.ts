@@ -8,6 +8,7 @@ import { fit, money, priceUsd } from './search.ts';
 import { called, complete, soundsLike } from './speech.ts';
 import type { Access, Client, Currency, Enquiry, Pick, Property, WaMessage } from './types.ts';
 import { detailsFor, toReview } from './whatsapp.ts';
+import { howFor, STAFF_HOW } from './howto.ts';
 
 export const MAIN = 'Beacon Agent';
 export type Helper = 'Deal Scout' | 'Adviser Assistant' | 'WhatsApp agent';
@@ -24,11 +25,11 @@ export interface DeskReply { text: string; parts: Part[]; next: string[]; publis
   waiting?: string; about: { client?: string; property?: string } }
 
 /** What Claude may return when it reads a request. Claude only names the job, the client, the property or the tab; the rules below still do the work. */
-export const ACTIONS = ['today', 'brief', 'offer', 'whatsapp', 'replies', 'fit', 'draft', 'who_suits', 'publish', 'open', 'matches', 'help', 'unknown'] as const;
+export const ACTIONS = ['today', 'brief', 'offer', 'whatsapp', 'replies', 'fit', 'draft', 'who_suits', 'publish', 'open', 'matches', 'help', 'how', 'unknown'] as const;
 export type Action = (typeof ACTIONS)[number];
 export const TABS: TabName[] = ['Inbox', 'Clients', 'Properties', 'WhatsApp', 'Agent activity'];
 type Names = { clients: Client[]; properties: Property[] };
-export interface DeskIntent { action: Action; client?: string; property?: string; tab?: TabName }
+export interface DeskIntent { action: Action; client?: string; property?: string; tab?: TabName; how?: string }
 
 /** Checks Claude's answer. Only known jobs, clients, properties and tabs are kept, so nothing can be made up. */
 export function fromModel(raw: unknown, f: Names): DeskIntent | undefined {
@@ -36,8 +37,9 @@ export function fromModel(raw: unknown, f: Names): DeskIntent | undefined {
   const action = ACTIONS.find((a) => a === x.action);
   if (!action) return undefined;
   const client = f.clients.find((c) => c.id === x.client)?.id, property = f.properties.find((p) => p.id === x.property)?.id;
-  const tab = TABS.find((t) => t === x.tab);
-  return { action, ...(client && { client }), ...(property && { property }), ...(tab && { tab }) };
+  const tab = TABS.find((t) => t === x.tab), how = STAFF_HOW.find((h) => h.key === x.how)?.key;
+  if (action === 'how' && !how) return undefined;
+  return { action, ...(client && { client }), ...(property && { property }), ...(tab && { tab }), ...(how && { how }) };
 }
 
 /**
@@ -59,6 +61,8 @@ export function requestFor(i: DeskIntent, f: Names): string | undefined {
     case 'open': return i.tab ? `Open ${i.tab}` : undefined;
     case 'matches': return 'Which clients have matches?';
     case 'help': return 'What can you do?';
+    // Each fixed question leads the rules back to its own answer
+    case 'how': return STAFF_HOW.find((h) => h.key === i.how)?.q;
     default: return undefined;
   }
 }
@@ -105,6 +109,10 @@ function route(text: string, f: DeskFacts, last: DeskReply['about']): DeskReply 
   const about = { client: c?.id, property: p?.id };
   const say = (words: string, more: Partial<DeskReply> = {}): DeskReply => ({ text: words, parts: [], next: [], about, ...more });
   const first = c?.contact.split(' ')[0] ?? '';
+
+  // "How do I…" and "where is…": a fixed help answer, so Beacon never makes up instructions. Requests about a named client or property are tasks
+  const helpWith = !clientIn(text, f.clients) && !propertyIn(text, f.properties) && howFor(text, STAFF_HOW);
+  if (helpWith) return say(helpWith.text, { next: helpWith.next ? [helpWith.next] : [] });
 
   const price = (x: Property) => `${x.city} · ${money(priceUsd(x), f.currency)} · ${x.netYieldPct.toFixed(1)}%`;
   const sent = (who: string, what: string) => f.picks.some((k) => k.clientId === who && k.propertyId === what);

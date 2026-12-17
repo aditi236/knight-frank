@@ -7,9 +7,10 @@
 import { CLASSES, EMPTY, fit, incomeUsd, link, money, parentsOf, priceUsd, REGIONS, search, sortBy, SORTS, toQuery, USD_PER, type Filters, type Sort } from './search.ts';
 import { applyDelta, changesBetween, criteriaProblem, type Delta } from './criteria.ts';
 import { complete } from './speech.ts';
+import { CLIENT_HOW, howFor } from './howto.ts';
 import type { Client, Criteria, Currency, Property, Update } from './types.ts';
 
-export const KINDS = ['search', 'compare', 'property', 'best', 'count', 'average', 'enquire', 'updates', 'explain', 'advice', 'help', 'clear', 'unknown', 'open', 'save', 'unsave', 'currency', 'access', 'criteria'] as const;
+export const KINDS = ['search', 'compare', 'property', 'best', 'count', 'average', 'enquire', 'updates', 'explain', 'advice', 'help', 'clear', 'unknown', 'open', 'save', 'unsave', 'currency', 'access', 'criteria', 'how'] as const;
 /** Requests the rules recognise exactly, so they never need an AI model. */
 export const TASKS: readonly string[] = ['open', 'save', 'unsave', 'currency', 'access', 'criteria'];
 export const PAGES = ['dashboard', 'portal', 'portfolio', 'documents', 'activity', 'criteria', 'memorandum'] as const;
@@ -38,6 +39,7 @@ export interface Intent {
   to?: Currency;
   delta?: Delta;
   ignored?: string[]; // limits the client asked for that the portal cannot apply
+  how?: string; // which fixed help answer, from CLIENT_HOW
 }
 
 export interface Context {
@@ -339,6 +341,9 @@ export function understand(text: string, context: Context): Intent {
   if (has(/should (i|we) (buy|invest|sell|choose|pick)|good (buy|investment)|which (one )?should (i|we)|will (it|prices?|the (price|value)) .{0,12}(go up|rise|increase|grow|fall|drop)|guarantee|worth buying/)) return is('advice', { ids: one ? [one] : named });
   const term = TERM_WORDS.find(([r]) => r.test(t))?.[1];
   if (term && !named.length && !hasPlace && !hasClass && (has(/\bmeans?\b|\bexplain\b|\bdefin/) || has(/^\s*what('s| is| are)( an?)? (net yield|yield|freehold|leasehold|nda|gla|nla|im|memorandum|wault|investment memorandum)\s*\??\s*$/))) return is('explain', { term });
+  // "How do I…" and "where is…": a fixed help answer, so Atlas never makes up instructions
+  const helpWith = !named.length && !hasPlace && !hasClass && howFor(text, CLIENT_HOW);
+  if (helpWith) return is('how', { how: helpWith.key });
   /* tasks and pages */
   if (changing) {
     const none = { regions: [], countries: [], cities: [], classes: [], types: [] };
@@ -610,6 +615,7 @@ export function answer(i: Intent, ctx: Context): Reply {
       return say(`Please check this change before I save it. ${many(count(next))} would meet all of your criteria, compared with ${count(old)} now.`, { confirm: { type: 'criteria', next, rows } });
     }
     case 'clear': return say(`I have cleared your search. All ${ctx.deals.length} properties are showing.`, { filters: { ...EMPTY }, href: '/portal' });
+    case 'how': { const h = CLIENT_HOW.find((x) => x.key === i.how); return h ? say(h.text, { next: h.next ? [h.next] : [] }) : say('Press ? at the top to see what each section does. Layla can also help.'); }
     case 'help': return say('I am Atlas, an AI agent. I can find, compare and explain properties, save them to your shortlist, open any page, change your currency or criteria, and prepare an enquiry. What would you like?', { next: [EXAMPLES[0], 'Show my documents', 'Edit my criteria'] });
     default: if (i.term === 'find') return say('What kind of property are you looking for, and where?', { waiting: 'Show me {}', next: ['Hotels in the Middle East', 'Offices in Europe', 'What do you recommend for me?'] });
       return say('Sorry, I did not understand that. Would you like to find a property, open your documents or contact Layla?', { next: [EXAMPLES[0], 'What do you recommend for me?', 'Contact Layla'] });
@@ -631,7 +637,7 @@ export interface ModelIntent {
   kind: Kind; change: 'new' | 'replace' | 'add';
   regions: string[]; countries: string[]; cities: string[]; classes: string[]; types: string[]; tenures: string[]; propertyIds: string[];
   priceMin: number | null; priceMax: number | null; currency: string | null; yieldMin: number | null; yieldMax: number | null; yieldAbove: boolean; incomeMin: number | null; sizeMin: number | null; sizeMax: number | null;
-  clear: string[]; sort: string | null; limit: number | null; topic: string | null; metric: string | null; set: string | null; term: string | null; unknownPlace: string | null; map: boolean; ignored: string[]; page: string | null;
+  clear: string[]; sort: string | null; limit: number | null; topic: string | null; metric: string | null; set: string | null; term: string | null; unknownPlace: string | null; map: boolean; ignored: string[]; page: string | null; how?: string | null;
 }
 
 /** Checks every value against the portal's own lists, so a wrong or made-up value is dropped. Returns null if unusable. */
@@ -667,9 +673,11 @@ export function fromModel(m: ModelIntent, ctx: Context): Intent | null {
   const limit = n(m.limit);
   const page = oneOf(m.page, PAGES);
   if (m.kind === 'open' && !page) return null;
+  const how = oneOf(m.how, CLIENT_HOW.map((h) => h.key));
+  if (m.kind === 'how' && !how) return null;
   return {
     kind: m.kind, filters: m.kind === 'clear' ? { ...EMPTY } : f, ids, sort: oneOf(m.sort, Object.keys(SORTS) as Sort[]), limit: limit ? Math.min(10, Math.max(1, Math.round(limit))) : undefined, topic: oneOf(m.topic, TOPICS), metric: oneOf(m.metric, METRICS), set: oneOf(m.set, SET_NAMES), map: m.map === true || undefined, page, to: m.kind === 'currency' ? oneOf(m.currency, CURRENCIES) : undefined,
     term: m.kind === 'compare' ? (m.change === 'new' && !ids.length ? 'new' : undefined) : m.term && m.term in GLOSSARY ? m.term : undefined, unknownPlace: typeof m.unknownPlace === 'string' && m.unknownPlace.trim() ? m.unknownPlace.slice(0, 40) : undefined,
-    ignored: Array.isArray(m.ignored) && m.ignored.length ? m.ignored.filter((x) => typeof x === 'string').map((x) => x.slice(0, 40)).slice(0, 3) : undefined,
+    how, ignored: Array.isArray(m.ignored) && m.ignored.length ? m.ignored.filter((x) => typeof x === 'string').map((x) => x.slice(0, 40)).slice(0, 3) : undefined,
   };
 }

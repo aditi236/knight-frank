@@ -92,7 +92,7 @@ export function DeskAgent() {
     tell(`${p.name} is live. ${told.length ? `Deal Scout alerted ${told.join(', ')}.` : 'It is not a full match for any client, so nobody was alerted.'}`);
   };
   const act = (i: Item) => (i.offer ? setOffer(i.offer) : i.ask ? send(i.ask) : i.tab && go(tabLink(i.tab, i.more)));
-  const end_ = lines.at(-1), lastId = end_?.id, asks = !!end_?.reply && !end_.settled && !!(end_.reply.waiting || end_.reply.publish);
+  const end_ = lines.at(-1), lastId = end_?.id;
   return (
     <>
       {!open && <button ref={button} className="agentbtn noprint" data-guide="main-agent" aria-expanded={false} onClick={() => setOpen(true)}><i><Icon name="spark" size={24} /></i><span><b>{MAIN}</b><small>Runs your other agents</small></span></button>}
@@ -118,7 +118,7 @@ export function DeskAgent() {
             })}
             {busy && <p className="grey" role="status">Reading your request…</p>}
           </div>
-          <footer><AskBox name={MAIN} placeholder="Name a client or property" busy={busy} again={asks ? lastId : undefined} onAsk={send} /><p className="tiny grey">{{ claude: 'Claude, an AI model, read your request.', rules: 'Built-in rules read your request.', none: 'Claude, an AI model, or built-in rules read your requests.' }[[...lines].reverse().find((m) => m.by)?.by ?? 'none']} The agents use portal records only. You approve anything a client receives.</p></footer>
+          <footer><AskBox name={MAIN} placeholder="Name a client or property" busy={busy} onAsk={send} /><p className="tiny grey">{{ claude: 'Claude, an AI model, read your request.', rules: 'Built-in rules read your request.', none: 'Claude, an AI model, or built-in rules read your requests.' }[[...lines].reverse().find((m) => m.by)?.by ?? 'none']} The agents use portal records only. You approve anything a client receives.</p></footer>
         </aside>
       )}
       {offer && <MatchDialog key={`${offer.client}${offer.property}`} c={s.clients.find((c) => c.id === offer.client)!} property={offer.property} onClose={() => setOffer(undefined)} onSent={(t) => tell(t)} />}

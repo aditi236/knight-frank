@@ -7,6 +7,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { ACTIONS, TABS } from '../../../lib/desk.ts';
+import { STAFF_HOW } from '../../../lib/howto.ts';
 import { aiAllowed, aiEnabled } from '../limits.ts';
 
 // "none" rather than null: the API limits how many fields may have more than one type
@@ -15,6 +16,7 @@ const properties = {
   client: { type: 'string', description: 'A client id from the list, or "none"' },
   property: { type: 'string', description: 'A property id from the list, or "none"' },
   tab: { type: 'string', enum: [...TABS, 'none'] },
+  how: { type: 'string', enum: [...STAFF_HOW.map((h) => h.key), 'none'] },
 };
 const schema = { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
 
@@ -33,6 +35,7 @@ action:
 - open: go to a tab. Fill tab.
 - matches: which clients have matches not yet sent.
 - help: greetings, or what Beacon can do.
+- how: how to use the portal, where something is, or what a tab or button is for, such as "how do I upload a spreadsheet?" or "what is the Clients tab for?". Fill how with the closest topic: ${STAFF_HOW.map((h) => `${h.key} (${h.q})`).join(', ')}. A request to do something now, such as "open Clients" or "publish Marina Crescent Hotel", is that task, not how.
 - unknown: anything else.
 
 client and property: the id from the lists, never a name. Match spelling mistakes and names misheard by speech to the closest client or property. Use "none" when the request names neither, or when you are not sure which one is meant.
