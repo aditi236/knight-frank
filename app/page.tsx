@@ -39,7 +39,7 @@ export default function Login() {
         {error && <p className="watch" role="alert">{error}</p>}
         <button className="btn" disabled={!s.ready}>Sign in</button>
         <div className="demo">
-          <p><b>Fictional demo accounts. Choose one:</b><small>For demonstration only. Removed in the final product.</small></p>
+          <p><b>Fictional demo accounts. Choose one:</b><small>Contains sample data, for demonstration purposes only.</small></p>
           <div role="group" aria-labelledby="as-client"><h3 id="as-client"><Icon name="building" size={18} />Client</h3><div className="three">{DEMO.map(account)}</div></div>
           <div role="group" aria-labelledby="as-admin" className="boss"><h3 id="as-admin"><Icon name="key" size={18} />Admin</h3>{account({ email: STAFF.email, name: STAFF.name, what: 'Manages properties and clients' })}</div>
         </div>

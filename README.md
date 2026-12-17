@@ -87,6 +87,8 @@ Limits: the portal cannot filter by occupancy, lease length or number of rooms, 
 | `lib/describe.ts` | Summaries, highlights and reasons for recommendations |
 | `components/Voice.tsx`, `lib/speech.ts` | Speaking to Atlas and Beacon: the microphone, and reading names that were misheard |
 | `lib/desk.ts` | Beacon Agent: reads an adviser's request and passes it to the right agent |
+| `app/api/desk/` | Optional Claude step for Beacon, on the server |
+| `app/api/limits.ts` | One spending limit shared by both Claude steps |
 | `lib/whatsapp.ts` | What the WhatsApp agent took from each message, and what reaches a client's record |
 | `lib/store.tsx` | Everything people change, and the Deal Scout alerts |
 | `data/` | Sample properties and clients. `scripts/build_data.py` rebuilds the properties |
@@ -95,13 +97,14 @@ Filters are kept in the page address, so Back, bookmarks and links from the assi
 
 ## Beacon Agent, the adviser's main agent
 
-On the adviser's side, a button at the bottom right opens Beacon Agent. It reads a request and passes it to Deal Scout (matches), Adviser Assistant (drafts) or the WhatsApp agent (details from messages). The answer shows which agent did each part. It follows fixed rules. Notes open as drafts, and publishing needs a yes, so a client receives nothing until the adviser presses the button.
+On the adviser's side, a button at the bottom right opens Beacon Agent. It reads a request and passes it to Deal Scout (matches), Adviser Assistant (drafts) or the WhatsApp agent (details from messages). The answer shows which agent did each part. If an AI key is set, Claude reads the request first: it names the job, the client, the property or the tab, and understands everyday wording, spelling mistakes and words such as "her" or "that hotel". Fixed rules then do the work from the portal's records, and they also read the request if Claude is off or unsure. Notes open as drafts, and publishing needs a yes, so a client receives nothing until the adviser presses the button.
 
 ## What is simulated
 
 - **Sign-in** is a demo, not security. All data is in the browser, including confidential names that the screens hide. A real build would check access on the server.
 - **Changes** are saved in this browser only. Open the client and adviser in the same browser to see both sides.
-- **Agents** follow fixed rules. Only Atlas Agent can use an AI model, and only with a key. The Claude step was checked live with seven questions, including the four in the brief.
+- **Agents** follow fixed rules. Atlas and Beacon can use Claude to read what people ask, and only with a key. Claude never does the work or writes a figure. Atlas's Claude step was checked live with seven questions, including the four in the brief, and Beacon's with four requests on 17 December 2026.
+- **Beacon sends client names to Claude.** It sends client names, organisations, property names and the last few lines of the chat, but no prices, criteria or WhatsApp messages. This assumes secure sign-in and Knight Frank's own agreement with Anthropic. Atlas sends no client names.
 - **NDA acceptance and portfolio** show the journey only.
 - **Speech** is turned into text by the browser's own service (Chrome, Edge and Safari), which may work online. The portal receives only the words and stores no sound. The agents answer in text, and ask in text when something is missing. Browsers without this service show no microphone.
 - **Chats with Atlas** are not shown to the adviser. Agent activity lists only criteria changes and access requests made through it.

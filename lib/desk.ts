@@ -23,6 +23,46 @@ export interface DeskReply { text: string; parts: Part[]; next: string[]; publis
   /** Beacon asked a question. The answer goes where {} is. */
   waiting?: string; about: { client?: string; property?: string } }
 
+/** What Claude may return when it reads a request. Claude only names the job, the client, the property or the tab; the rules below still do the work. */
+export const ACTIONS = ['today', 'brief', 'offer', 'whatsapp', 'replies', 'fit', 'draft', 'who_suits', 'publish', 'open', 'matches', 'help', 'unknown'] as const;
+export type Action = (typeof ACTIONS)[number];
+export const TABS: TabName[] = ['Inbox', 'Clients', 'Properties', 'WhatsApp', 'Agent activity'];
+type Names = { clients: Client[]; properties: Property[] };
+export interface DeskIntent { action: Action; client?: string; property?: string; tab?: TabName }
+
+/** Checks Claude's answer. Only known jobs, clients, properties and tabs are kept, so nothing can be made up. */
+export function fromModel(raw: unknown, f: Names): DeskIntent | undefined {
+  const x = (raw ?? {}) as Record<string, unknown>;
+  const action = ACTIONS.find((a) => a === x.action);
+  if (!action) return undefined;
+  const client = f.clients.find((c) => c.id === x.client)?.id, property = f.properties.find((p) => p.id === x.property)?.id;
+  const tab = TABS.find((t) => t === x.tab);
+  return { action, ...(client && { client }), ...(property && { property }), ...(tab && { tab }) };
+}
+
+/**
+ * Turns Claude's reading into the plain request the rules already understand, using full names so nothing is guessed.
+ * Gives nothing back when Claude did not understand either, and then the rules read the adviser's own words.
+ */
+export function requestFor(i: DeskIntent, f: Names): string | undefined {
+  const c = f.clients.find((x) => x.id === i.client)?.contact, p = f.properties.find((x) => x.id === i.property)?.name;
+  switch (i.action) {
+    case 'today': return 'What needs my attention today?';
+    case 'brief': return c ? `Brief me on ${c}` : 'Brief me';
+    case 'offer': return c ? `What can I offer ${c}?` : 'Which clients have matches?';
+    case 'whatsapp': return c ? `What did WhatsApp tell us about ${c}?` : 'What did WhatsApp tell us?';
+    case 'replies': return c ? `Show the enquiries from ${c}` : 'Show me the enquiries';
+    case 'fit': return c && p ? `Does ${p} suit ${c}?` : p ? `Who would suit ${p}?` : c ? `What can I offer ${c}?` : undefined;
+    case 'draft': return c && p ? `Draft a note to ${c} about ${p}` : p ? `Draft a note about ${p}` : c ? `Draft a note to ${c}` : 'Draft a note';
+    case 'who_suits': return p ? `Who would suit ${p}?` : 'Which clients have matches?';
+    case 'publish': return p ? `Publish ${p}` : 'Publish a draft';
+    case 'open': return i.tab ? `Open ${i.tab}` : undefined;
+    case 'matches': return 'Which clients have matches?';
+    case 'help': return 'What can you do?';
+    default: return undefined;
+  }
+}
+
 export const HELLO = ['What needs my attention today?', 'Brief me on Sara', 'What can I offer Daniel?', 'What did WhatsApp tell us about Maya?'];
 
 const COMMON = new Set(['hotel', 'house', 'park', 'centre', 'center', 'offices', 'office', 'tower', 'retail', 'quarter', 'trade', 'distribution', 'logistics', 'exchange', 'mall', 'business', 'yard', 'city', 'data', 'place', 'plaza', 'building', 'residence', 'residences', 'campus', 'street', 'confidential', 'hotels', 'mixed', 'sale', 'private']);

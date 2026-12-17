@@ -6,14 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { KINDS, METRICS, PAGES, SET_NAMES, TOPICS, GLOSSARY } from '../../../lib/assistant.ts';
 import { CLASSES, REGIONS, SORTS } from '../../../lib/search.ts';
-
-// KF_ASSISTANT_AI=on allows a machine signed in with `ant auth login`, which needs no key here
-const enabled = () => !!process.env.ANTHROPIC_API_KEY || process.env.KF_ASSISTANT_AI === 'on';
-
-/** A shared demo link should not be able to run up a bill. One counter per server, which is enough for a prototype. */
-const PER_MINUTE = 30;
-let windowStart = 0, used = 0;
-const allowed = () => { const now = Date.now(); if (now - windowStart > 60_000) { windowStart = now; used = 0; } return ++used <= PER_MINUTE; };
+import { aiAllowed as allowed, aiEnabled as enabled } from '../limits.ts';
 
 const list = (values: readonly string[]) => ({ type: 'array', items: { type: 'string', enum: [...values] } });
 const words = { type: 'array', items: { type: 'string' } };

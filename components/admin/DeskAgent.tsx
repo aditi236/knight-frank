@@ -1,7 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ask, HELLO, MAIN, type DeskReply, type Helper, type Item } from '../../lib/desk.ts';
+import { ask, fromModel, HELLO, MAIN, requestFor, type DeskFacts, type DeskIntent, type DeskReply, type Helper, type Item } from '../../lib/desk.ts';
 import { fit } from '../../lib/search.ts';
 import { useStore } from '../../lib/store.tsx';
 import { useAssistant } from '../Assistant.tsx';
@@ -10,8 +10,26 @@ import { AskBox } from '../Voice.tsx';
 import { MatchDialog, tabLink } from './parts.tsx';
 
 export const AGENT_ICON: Record<Helper, IconName> = { 'Deal Scout': 'star', 'Adviser Assistant': 'chat', 'WhatsApp agent': 'sliders' };
-interface Line { id: number; me?: boolean; text: string; reply?: DeskReply; settled?: boolean }
+interface Line { id: number; me?: boolean; text: string; reply?: DeskReply; settled?: boolean; by?: 'claude' | 'rules' }
 let nextId = 1;
+let aiOff = false; // set once the server says no AI key is configured
+
+/** Claude reads the request. It sees client and property names and the last few lines of this chat, never prices, criteria or WhatsApp messages. */
+async function askClaude(text: string, f: DeskFacts, about: DeskReply['about'] | undefined, question: string | undefined, conversation: string[]): Promise<DeskIntent | undefined> {
+  if (aiOff) return undefined;
+  try {
+    const res = await fetch('/api/desk', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(13_000),
+      body: JSON.stringify({ text, context: {
+        clients: f.clients.map((c) => [c.id, c.contact, c.organisation]), properties: f.properties.filter((p) => p.status !== 'archived').map((p) => [p.id, p.name, p.city, p.status]),
+        recentClient: about?.client ?? null, recentProperty: about?.property ?? null, beaconJustAsked: question ?? null, conversation,
+      } }),
+    });
+    const data = await res.json();
+    if (data.off) { aiOff = true; return undefined; }
+    return data.intent ? fromModel(data.intent, f) : undefined;
+  } catch { return undefined; }
+}
 
 /** The adviser's main agent. It shows which smaller agent did each part, and the adviser presses the button for anything a client would see. */
 export function DeskAgent() {
@@ -20,7 +38,9 @@ export function DeskAgent() {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>([]);
   const [offer, setOffer] = useState<{ client: string; property: string }>();
-  useEffect(() => { setLines([]); setOpen(false); setOffer(undefined); }, [s.resets]);
+  const [busy, setBusy] = useState(false);
+  const turn = useRef(0); // a reset while Claude is reading drops the late answer
+  useEffect(() => { turn.current++; setLines([]); setOpen(false); setOffer(undefined); setBusy(false); }, [s.resets]);
   const end = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), used = useRef(false);
   // A long answer is read from its start, so the last question goes to the top
   useEffect(() => {
@@ -37,9 +57,9 @@ export function DeskAgent() {
 
   const tell = (text: string, reply?: DeskReply) => setLines((l) => [...l, { id: nextId++, text, reply }]);
   const go = (href: string) => { router.push(href); if (window.innerWidth < 1180) setOpen(false); };
-  const send = (text: string) => {
+  const send = async (text: string) => {
     const words = text.trim();
-    if (!words) return;
+    if (!words || busy) return;
     const now = lines.at(-1);
     // A spoken or typed yes or no answers the question about publishing
     if (now?.reply?.publish && !now.settled) {
@@ -47,8 +67,19 @@ export function DeskAgent() {
       if (yes || no) { setLines((l) => [...l, { id: nextId++, me: true, text: words }]); return publish(now, yes); }
     }
     const last = [...lines].reverse().find((m) => m.reply)?.reply?.about;
-    const r = ask(words, s, last, now?.reply?.waiting);
-    setLines((l) => [...l.map((m) => ({ ...m, settled: true })), { id: nextId++, me: true, text: words }, { id: nextId++, text: r.text, reply: r }]);
+    const waiting = now?.reply?.waiting && !now.settled ? now : undefined;
+    setLines((l) => [...l.map((m) => ({ ...m, settled: true })), { id: nextId++, me: true, text: words }]);
+    setBusy(true);
+    const mine = turn.current;
+    // Claude names the job, and the rules do it. If Claude is off or unsure, the rules read the words themselves
+    // The last few lines, with the names Beacon listed, so "her" or "that one" can be understood
+    const conversation = lines.slice(-4).map((m) => (m.me ? `Adviser: ${m.text}` : `Beacon: ${m.text}${m.reply?.parts.length ? ` Listed: ${m.reply.parts.flatMap((x) => x.items.map((i) => i.title)).join(', ')}` : ''}`));
+    const read = await askClaude(words, s, last, waiting?.text, conversation);
+    if (mine !== turn.current) return;
+    const request = read && requestFor(read, s);
+    const r = request ? ask(request, s, last) : ask(words, s, last, waiting?.reply?.waiting);
+    setBusy(false);
+    setLines((l) => [...l, { id: nextId++, text: r.text, reply: r, by: request ? 'claude' : 'rules' }]);
     if (r.draft) setOffer(r.draft);
     else if (r.go && r.tab) go(tabLink(r.tab));
   };
@@ -85,8 +116,9 @@ export function DeskAgent() {
                 </div>
               );
             })}
+            {busy && <p className="grey" role="status">Reading your request…</p>}
           </div>
-          <footer><AskBox name={MAIN} placeholder="Name a client or property" again={asks ? lastId : undefined} onAsk={send} /><p className="tiny grey">Follows fixed rules and uses portal records only. You approve anything a client receives.</p></footer>
+          <footer><AskBox name={MAIN} placeholder="Name a client or property" busy={busy} again={asks ? lastId : undefined} onAsk={send} /><p className="tiny grey">{{ claude: 'Claude, an AI model, read your request.', rules: 'Built-in rules read your request.', none: 'Claude, an AI model, or built-in rules read your requests.' }[[...lines].reverse().find((m) => m.by)?.by ?? 'none']} The agents use portal records only. You approve anything a client receives.</p></footer>
         </aside>
       )}
       {offer && <MatchDialog key={`${offer.client}${offer.property}`} c={s.clients.find((c) => c.id === offer.client)!} property={offer.property} onClose={() => setOffer(undefined)} onSent={(t) => tell(t)} />}

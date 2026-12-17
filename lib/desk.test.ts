@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CLIENTS, PICKS, WHATSAPP } from '../data/clients.ts';
-import { ask, clientIn, HELLO, propertyIn, type DeskFacts } from './desk.ts';
+import { ACTIONS, ask, clientIn, fromModel, HELLO, propertyIn, requestFor, type DeskFacts } from './desk.ts';
 import { fit } from './search.ts';
 import type { Property } from './types.ts';
 
@@ -43,4 +43,29 @@ test('publishing waits for a yes, and says who will be alerted', () => {
   const r = ask(`Publish ${draft.name}`, { ...f, properties: [draft, ...properties.filter((p) => p.id !== draft.id)] });
   assert.equal(r.publish, draft.id);
   assert.ok(r.parts[0].items.some((i) => i.title === CLIENTS[0].contact));
+});
+
+test('what Claude reads becomes a request the rules send to the right agent', () => {
+  const via = (raw: object) => { const i = fromModel(raw, f)!, q = requestFor(i, f)!; return ask(q, f); };
+  const hotel = properties.find((p) => p.name === 'Hotel Miradouro')!.id, draft = properties.find((p) => p.status === 'draft')!;
+  assert.deepEqual(via({ action: 'brief', client: 'C1' }).parts.map((p) => p.agent), ['Adviser Assistant', 'WhatsApp agent', 'Deal Scout']);
+  assert.deepEqual(via({ action: 'offer', client: 'C2' }).parts.map((p) => p.agent), ['Deal Scout']);
+  assert.deepEqual(via({ action: 'whatsapp', client: 'C3' }).parts.map((p) => p.agent), ['WhatsApp agent']);
+  const note = via({ action: 'draft', client: 'C1', property: hotel });
+  assert.deepEqual(note.draft, { client: 'C1', property: hotel });
+  assert.deepEqual(via({ action: 'fit', client: 'C1', property: hotel }).draft, undefined);
+  assert.equal(via({ action: 'publish', property: draft.id }).publish, draft.id);
+  assert.equal(via({ action: 'open', tab: 'WhatsApp' }).tab, 'WhatsApp');
+  assert.equal(via({ action: 'brief', client: 'none' }).waiting, 'Brief me on {}');
+  for (const action of ACTIONS) { const i = fromModel({ action, client: 'C1', property: hotel, tab: 'Inbox' }, f)!; const q = requestFor(i, f); if (q) assert.doesNotMatch(ask(q, f).text, /did not understand/, action); }
+});
+
+test('only known jobs, clients, properties and tabs are kept from Claude', () => {
+  assert.equal(fromModel({ action: 'delete everything' }, f), undefined);
+  assert.equal(fromModel(null, f), undefined);
+  assert.deepEqual(fromModel({ action: 'brief', client: 'C99', property: 'KF-NOPE', tab: 'Settings' }, f), { action: 'brief' });
+  assert.equal(requestFor({ action: 'unknown' }, f), undefined);
+  // Publishing still waits for the adviser: Claude can only ask the question
+  const p = properties.find((x) => x.status === 'draft')!;
+  assert.match(ask(requestFor({ action: 'publish', property: p.id }, f)!, f).text, /^Publish .*\?/);
 });
